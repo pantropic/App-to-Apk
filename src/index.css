@@ -1,0 +1,234 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root,
+  [data-seed="sage"] {
+    --m3-surface: #f7fbf4;
+    --m3-surface-low: #f1f5ee;
+    --m3-surface-container: #ebf0e8;
+    --m3-surface-high: #e5eae2;
+    --m3-surface-highest: #dfe4dc;
+    --m3-surface-card: #ffffff;
+    --m3-on-surface: #181d18;
+    --m3-on-surface-variant: #424940;
+    --m3-outline: #72796f;
+    --m3-outline-variant: #c2c9bd;
+
+    --m3-primary: #266a41;
+    --m3-on-primary: #ffffff;
+    --m3-primary-container: #aef2be;
+    --m3-on-primary-container: #00210e;
+
+    --m3-secondary-container: #d3e8d4;
+    --m3-on-secondary-container: #0e1f13;
+
+    --m3-tertiary-container: #c0eaf4;
+    --m3-on-tertiary-container: #001f26;
+
+    --m3-error: #ba1a1a;
+    --m3-error-container: #ffdad6;
+    --m3-on-error-container: #410002;
+  }
+
+  .dark[data-seed="sage"],
+  .dark {
+    --m3-surface: #101510;
+    --m3-surface-low: #181d18;
+    --m3-surface-container: #1c211c;
+    --m3-surface-high: #262b26;
+    --m3-surface-highest: #313630;
+    --m3-surface-card: #181d18;
+    --m3-on-surface: #e0e4dc;
+    --m3-on-surface-variant: #c2c9bd;
+    --m3-outline: #8c9388;
+    --m3-outline-variant: #424940;
+
+    --m3-primary: #93d5a4;
+    --m3-on-primary: #00391b;
+    --m3-primary-container: #06522b;
+    --m3-on-primary-container: #aef2be;
+
+    --m3-secondary-container: #384b3c;
+    --m3-on-secondary-container: #d3e8d4;
+
+    --m3-tertiary-container: #1f4d57;
+    --m3-on-tertiary-container: #c0eaf4;
+
+    --m3-error: #ffb4ab;
+    --m3-error-container: #93000a;
+    --m3-on-error-container: #ffdad6;
+  }
+
+  [data-seed="ocean"] {
+    --m3-surface: #f7f9fe;
+    --m3-surface-low: #f1f4f9;
+    --m3-surface-container: #ebeef4;
+    --m3-surface-high: #e5e8ee;
+    --m3-surface-highest: #dfe3e9;
+    --m3-surface-card: #ffffff;
+    --m3-on-surface: #181c20;
+    --m3-on-surface-variant: #41474e;
+    --m3-outline: #71777f;
+    --m3-outline-variant: #c1c7cf;
+
+    --m3-primary: #1a5f8c;
+    --m3-on-primary: #ffffff;
+    --m3-primary-container: #cde5ff;
+    --m3-on-primary-container: #001d31;
+
+    --m3-secondary-container: #d3e4f5;
+    --m3-on-secondary-container: #0d1d2a;
+
+    --m3-tertiary-container: #d9e2ff;
+    --m3-on-tertiary-container: #001944;
+  }
+
+  .dark[data-seed="ocean"] {
+    --m3-surface: #101418;
+    --m3-surface-low: #181c20;
+    --m3-surface-container: #1c2024;
+    --m3-surface-high: #262a2f;
+    --m3-surface-highest: #31353a;
+    --m3-surface-card: #181c20;
+    --m3-on-surface: #e0e3e8;
+    --m3-on-surface-variant: #c1c7cf;
+    --m3-outline: #8b9199;
+    --m3-outline-variant: #41474e;
+
+    --m3-primary: #94ccff;
+    --m3-on-primary: #003352;
+    --m3-primary-container: #004b73;
+    --m3-on-primary-container: #cde5ff;
+
+    --m3-secondary-container: #384958;
+    --m3-on-secondary-container: #d3e4f5;
+
+    --m3-tertiary-container: #2e4578;
+    --m3-on-tertiary-container: #d9e2ff;
+  }
+
+  [data-seed="slate"] {
+    --m3-surface: #f9f9fc;
+    --m3-surface-low: #f3f3f7;
+    --m3-surface-container: #ededf2;
+    --m3-surface-high: #e7e7ec;
+    --m3-surface-highest: #e1e1e7;
+    --m3-surface-card: #ffffff;
+    --m3-on-surface: #1a1b20;
+    --m3-on-surface-variant: #45464f;
+    --m3-outline: #767680;
+    --m3-outline-variant: #c6c5d0;
+
+    --m3-primary: #455992;
+    --m3-on-primary: #ffffff;
+    --m3-primary-container: #d9e2ff;
+    --m3-on-primary-container: #001945;
+
+    --m3-secondary-container: #dde2f4;
+    --m3-on-secondary-container: #151b2c;
+
+    --m3-tertiary-container: #f0dbff;
+    --m3-on-tertiary-container: #2c1043;
+  }
+
+  .dark[data-seed="slate"] {
+    --m3-surface: #121318;
+    --m3-surface-low: #1a1b20;
+    --m3-surface-container: #1e1f25;
+    --m3-surface-high: #282a30;
+    --m3-surface-highest: #33353b;
+    --m3-surface-card: #1a1b20;
+    --m3-on-surface: #e3e2e9;
+    --m3-on-surface-variant: #c6c5d0;
+    --m3-outline: #90909a;
+    --m3-outline-variant: #45464f;
+
+    --m3-primary: #b0c6ff;
+    --m3-on-primary: #132b60;
+    --m3-primary-container: #2c4178;
+    --m3-on-primary-container: #d9e2ff;
+
+    --m3-secondary-container: #3e4559;
+    --m3-on-secondary-container: #dde2f4;
+
+    --m3-tertiary-container: #53386b;
+    --m3-on-tertiary-container: #f0dbff;
+  }
+
+  [data-seed="clay"] {
+    --m3-surface: #fcf8f5;
+    --m3-surface-low: #f6f2ef;
+    --m3-surface-container: #f0ece9;
+    --m3-surface-high: #eae6e3;
+    --m3-surface-highest: #e4e0dd;
+    --m3-surface-card: #ffffff;
+    --m3-on-surface: #1f1b18;
+    --m3-on-surface-variant: #4f453e;
+    --m3-outline: #81756d;
+    --m3-outline-variant: #d2c4bb;
+
+    --m3-primary: #8b4a2b;
+    --m3-on-primary: #ffffff;
+    --m3-primary-container: #ffdbcc;
+    --m3-on-primary-container: #351000;
+
+    --m3-secondary-container: #f4ddd1;
+    --m3-on-secondary-container: #2b170d;
+
+    --m3-tertiary-container: #ece3b8;
+    --m3-on-tertiary-container: #201c04;
+  }
+
+  .dark[data-seed="clay"] {
+    --m3-surface: #161210;
+    --m3-surface-low: #1f1b18;
+    --m3-surface-container: #231f1c;
+    --m3-surface-high: #2e2926;
+    --m3-surface-highest: #393430;
+    --m3-surface-card: #1f1b18;
+    --m3-on-surface: #eae0db;
+    --m3-on-surface-variant: #d2c4bb;
+    --m3-outline: #9b8e86;
+    --m3-outline-variant: #4f453e;
+
+    --m3-primary: #ffb595;
+    --m3-on-primary: #532106;
+    --m3-primary-container: #6f3518;
+    --m3-on-primary-container: #ffdbcc;
+
+    --m3-secondary-container: #584136;
+    --m3-on-secondary-container: #f4ddd1;
+
+    --m3-tertiary-container: #504926;
+    --m3-on-tertiary-container: #ece3b8;
+  }
+
+  html {
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--m3-surface);
+    color: var(--m3-on-surface);
+  }
+
+  .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+.m3-focus {
+  @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--m3-primary)];
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
