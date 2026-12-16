@@ -4,8 +4,8 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
-  Download,
   FileArchive,
+  FolderDown,
   Package,
   QrCode,
   Share2,
@@ -30,8 +30,9 @@ interface InspectorPanelProps {
   progressPercent: number;
   latestExport: ExportedApk | null;
   onConvert: (app: AndroidApp) => void;
-  onDownloadExport: (item: ExportedApk) => void;
+  onSaveExport: (item: ExportedApk) => void;
   onShareExport: (item: ExportedApk) => void;
+  saveDirectoryName: string | null;
   onCopyText: (text: string, message: string) => void;
   onCloseMobile?: () => void;
   isSheet?: boolean;
@@ -45,8 +46,9 @@ export function InspectorPanel({
   progressPercent,
   latestExport,
   onConvert,
-  onDownloadExport,
+  onSaveExport,
   onShareExport,
+  saveDirectoryName,
   onCopyText,
   onCloseMobile,
   isSheet = false,
@@ -126,6 +128,7 @@ export function InspectorPanel({
         {onCloseMobile && (
           <button
             type="button"
+            data-circle="true"
             onClick={onCloseMobile}
             aria-label="Close app details"
             className="m3-focus min-h-[44px] min-w-[44px] -mr-2 -mt-1 rounded-full flex items-center justify-center text-[var(--m3-on-surface-variant)] hover:bg-[var(--m3-surface-high)] cursor-pointer"
@@ -297,15 +300,15 @@ export function InspectorPanel({
             </span>
           </div>
 
-          {/* Primary Share + Download Buttons */}
+          {/* Primary Save to Device + Share Buttons */}
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              onClick={() => onDownloadExport(latestExport)}
+              onClick={() => onSaveExport(latestExport)}
               className="m3-focus min-h-[44px] px-4 py-2.5 rounded-full bg-[var(--m3-primary-container)] text-[var(--m3-on-primary-container)] font-semibold text-sm flex items-center justify-center gap-2 hover:brightness-95 active:scale-[0.98] transition-transform cursor-pointer whitespace-nowrap"
             >
-              <Download size={16} aria-hidden="true" />
-              <span>Download {latestExport.format.toUpperCase()}</span>
+              <FolderDown size={16} aria-hidden="true" />
+              <span>Save {latestExport.format.toUpperCase()}</span>
             </button>
             <button
               type="button"
@@ -316,6 +319,12 @@ export function InspectorPanel({
               <span>Share {latestExport.format.toUpperCase()}</span>
             </button>
           </div>
+
+          <p className="text-[11px] text-[var(--m3-on-surface-variant)]">
+            {saveDirectoryName
+              ? `Saving automatically to ${saveDirectoryName} · Change in Settings`
+              : 'First save asks once for a permanent destination folder.'}
+          </p>
 
           {/* SHA-256 Verification Row */}
           <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--m3-surface-container)]">
@@ -332,6 +341,7 @@ export function InspectorPanel({
             </div>
             <button
               type="button"
+              data-circle="true"
               onClick={handleCopyHash}
               aria-label="Copy SHA-256 checksum"
               className="m3-focus min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center text-[var(--m3-on-surface-variant)] hover:bg-[var(--m3-surface-high)] shrink-0 cursor-pointer"

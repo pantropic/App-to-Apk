@@ -4,7 +4,23 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Top lid facet -->
+    <path
+        android:fillColor="#AEF2BE"
+        android:pathData="M54,28L79,41.8L54,55.6L29,41.8Z" />
+    <!-- Left front facet -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,30L34,41.5V66.5L54,78L74,66.5V41.5L54,30ZM54,35.6L67.4,43.3L54,51L40.6,43.3L54,35.6ZM39,47.8L51.5,55V70.4L39,63.2V47.8ZM56.5,70.4V55L69,47.8V63.2L56.5,70.4Z" />
+        android:pathData="M29,41.8L54,55.6V81.2L29,67.4Z" />
+    <!-- Right shaded facet -->
+    <path
+        android:fillColor="#D3E8D4"
+        android:pathData="M79,41.8L54,55.6V81.2L79,67.4Z" />
+    <!-- Material ribbon seal across top and right flap -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M41.4,34.9L66.6,48.7L60,52.3L34.8,38.5Z" />
+    <path
+        android:fillColor="#AEF2BE"
+        android:pathData="M60,52.3L66.6,48.7V61.5L60,65.1Z" />
 </vector>

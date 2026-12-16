@@ -115,17 +115,28 @@ test('generateQrMatrix produces deterministic 21x21 boolean grid with finder cor
   assert.deepEqual(m1, m2);
 });
 
-test('buildAndroidProjectZip builds valid ZIP containing Jetpack Compose Material 3 source files', () => {
+test('buildAndroidProjectZip builds valid ZIP containing complete Parcel v2 Jetpack Compose Material 3 source files', () => {
   const zipBytes = buildAndroidProjectZip();
   const entries = inspectZipArchive(zipBytes);
   const names = entries.map((e) => e.name);
+  assert.ok(names.includes('parcel-android/settings.gradle.kts'));
+  assert.ok(names.includes('parcel-android/gradle.properties'));
+  assert.ok(names.includes('parcel-android/build.gradle.kts'));
+  assert.ok(names.includes('parcel-android/app/build.gradle.kts'));
+  assert.ok(names.includes('parcel-android/app/proguard-rules.pro'));
+  assert.ok(names.includes('parcel-android/app/src/main/res/values/strings.xml'));
   assert.ok(names.some((n) => n.endsWith('MainActivity.kt')));
   assert.ok(names.some((n) => n.endsWith('ApkExtractor.kt')));
+  assert.ok(names.some((n) => n.endsWith('ParcelPrefs.kt')));
   assert.ok(names.some((n) => n.endsWith('AndroidManifest.xml')));
-  assert.ok(names.some((n) => n.endsWith('build.gradle.kts')));
 
   const rawText = new TextDecoder().decode(zipBytes);
   assert.ok(rawText.includes('val safeVersion = app.versionName.replace'));
+  assert.ok(rawText.includes('versionName = "2.0.0"'));
+  assert.ok(rawText.includes('OpenDocumentTree'));
+  assert.ok(rawText.includes('BackHandler(enabled = showSettings)'));
+  assert.ok(rawText.includes('"*/*"'));
+  assert.ok(rawText.includes('https://github.com/pantropic/App-to-Apk'));
 });
 
 test('buildApkBytes XML-escapes special characters in AndroidManifest.xml', () => {

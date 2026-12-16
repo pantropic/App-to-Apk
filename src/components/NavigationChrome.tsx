@@ -1,11 +1,12 @@
 import { Archive, Moon, Package, Settings, Sun, Upload } from 'lucide-react';
 import type { ActiveTab } from '../types/apk';
+import { ParcelLogo } from './ParcelLogo';
 
 interface NavigationChromeProps {
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
   exportsCount: number;
-  themeMode: 'light' | 'dark';
+  resolvedDark: boolean;
   onToggleTheme: () => void;
   onOpenImport: () => void;
 }
@@ -20,7 +21,7 @@ export function DesktopNavigationRail({
   activeTab,
   onSelectTab,
   exportsCount,
-  themeMode,
+  resolvedDark,
   onToggleTheme,
   onOpenImport,
 }: NavigationChromeProps) {
@@ -32,9 +33,7 @@ export function DesktopNavigationRail({
       <div className="flex flex-col items-center gap-6 w-full">
         {/* Compact Brand Emblem */}
         <div className="flex flex-col items-center gap-1.5">
-          <div className="w-11 h-11 rounded-2xl bg-[var(--m3-primary)] text-[var(--m3-on-primary)] flex items-center justify-center shadow-xs">
-            <Package size={22} strokeWidth={2.2} aria-hidden="true" />
-          </div>
+          <ParcelLogo size={42} className="shadow-xs" />
           <span className="text-xs font-semibold tracking-tight text-[var(--m3-on-surface)]">
             Parcel
           </span>
@@ -74,6 +73,7 @@ export function DesktopNavigationRail({
                   <Icon size={20} strokeWidth={isActive ? 2.3 : 1.9} aria-hidden="true" />
                   {item.id === 'exports' && exportsCount > 0 && (
                     <span
+                      data-circle="true"
                       data-testid="rail-exports-count"
                       className="absolute -top-1 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--m3-primary)] text-[var(--m3-on-primary)] text-[10px] font-semibold leading-[18px] text-center font-mono tabular-nums"
                     >
@@ -99,11 +99,12 @@ export function DesktopNavigationRail({
       {/* Bottom Theme Switch */}
       <button
         type="button"
+        data-circle="true"
         onClick={onToggleTheme}
-        aria-label={themeMode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+        aria-label={resolvedDark ? 'Switch to light theme' : 'Switch to dark theme'}
         className="m3-focus min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center text-[var(--m3-on-surface-variant)] hover:bg-[var(--m3-surface-high)] transition-colors cursor-pointer"
       >
-        {themeMode === 'dark' ? (
+        {resolvedDark ? (
           <Sun size={20} aria-hidden="true" />
         ) : (
           <Moon size={20} aria-hidden="true" />
@@ -143,7 +144,10 @@ export function MobileBottomBar({
             >
               <Icon size={20} strokeWidth={isActive ? 2.3 : 1.9} aria-hidden="true" />
               {item.id === 'exports' && exportsCount > 0 && (
-                <span className="absolute -top-1 right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--m3-primary)] text-[var(--m3-on-primary)] text-[10px] font-semibold leading-[16px] text-center font-mono tabular-nums">
+                <span
+                  data-circle="true"
+                  className="absolute -top-1 right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--m3-primary)] text-[var(--m3-on-primary)] text-[10px] font-semibold leading-[16px] text-center font-mono tabular-nums"
+                >
                   {exportsCount > 99 ? '99+' : exportsCount}
                 </span>
               )}

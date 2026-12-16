@@ -93,9 +93,14 @@ export interface ExportedApk {
   sourceUrl?: string;
 }
 
+export type ThemeMode = 'system' | 'light' | 'dark';
+
 export interface AppSettings {
-  themeMode: 'light' | 'dark';
+  themeMode: ThemeMode;
   themeSeed: ThemeSeed;
+  useMaterial3: boolean;
+  matchSystemColors: boolean;
+  saveDirectoryName: string | null;
   filenamePattern: FilenamePattern;
   defaultIncludeSplits: boolean;
   defaultStripDebug: boolean;

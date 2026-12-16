@@ -446,42 +446,102 @@ export function generateQrMatrix(seedText: string, size = 21): boolean[][] {
  * to extract and share any installed app as an APK on a real Android phone.
  */
 export function buildAndroidProjectZip(): Uint8Array {
-  const buildGradle = `plugins {
-    id("com.android.application") version "8.7.2"
-    id("org.jetbrains.kotlin.android") version "2.0.21"
-    id("org.jetbrains.kotlin.plugin.compose") version "2.0.21"
+  const settingsGradle = `pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "Parcel"
+include(":app")
+`;
+
+  const gradleProperties = `org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+kotlin.code.style=official
+android.nonTransitiveRClass=true
+`;
+
+  const rootBuildGradle = `plugins {
+    id("com.android.application") version "8.10.0" apply false
+    id("org.jetbrains.kotlin.android") version "2.1.21" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.1.21" apply false
+}
+`;
+
+  const appBuildGradle = `plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
     namespace = "app.parcel.apksharer"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.parcel.apksharer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
-    }
-
-    buildFeatures {
-        compose = true
+        versionCode = 2
+        versionName = "2.0.0"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            signingConfig = signingConfigs.getByName("debug")
         }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    buildFeatures {
+        compose = true
     }
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    implementation(platform("androidx.compose:compose-bom:2025.12.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.core:core-ktx:1.16.0")
+    implementation("androidx.documentfile:documentfile:1.1.0")
 }
+`;
+
+  const proguardRules = `-keep class app.parcel.apksharer.** { *; }
+`;
+
+  const stringsXml = `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Parcel</string>
+</resources>
 `;
 
   const androidManifest = `<?xml version="1.0" encoding="utf-8"?>
@@ -489,7 +549,8 @@ dependencies {
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
     <application
-        android:label="Parcel"
+        android:allowBackup="true"
+        android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
@@ -521,13 +582,67 @@ dependencies {
 </paths>
 `;
 
+  const parcelPrefsKt = `package app.parcel.apksharer
+
+import android.content.Context
+import android.net.Uri
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark")
+}
+
+data class ParcelSettings(
+    val saveTreeUri: String? = null,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val useMaterial3: Boolean = true,
+    val matchSystemColors: Boolean = true
+)
+
+object ParcelPrefs {
+    const val GITHUB_REPO_URL = "https://github.com/pantropic/App-to-Apk"
+    const val VERSION_LABEL = "v2.0.0"
+    private const val PREFS_NAME = "parcel_v2_prefs"
+
+    fun load(context: Context): ParcelSettings {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val rawMode = prefs.getString("theme_mode", ThemeMode.SYSTEM.name)
+        val mode = ThemeMode.entries.firstOrNull { it.name == rawMode } ?: ThemeMode.SYSTEM
+        return ParcelSettings(
+            saveTreeUri = prefs.getString("save_tree_uri", null),
+            themeMode = mode,
+            useMaterial3 = prefs.getBoolean("use_material_3", true),
+            matchSystemColors = prefs.getBoolean("match_system_colors", true)
+        )
+    }
+
+    fun save(context: Context, settings: ParcelSettings) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().apply {
+            if (settings.saveTreeUri.isNullOrBlank()) remove("save_tree_uri")
+            else putString("save_tree_uri", settings.saveTreeUri)
+            putString("theme_mode", settings.themeMode.name)
+            putBoolean("use_material_3", settings.useMaterial3)
+            putBoolean("match_system_colors", settings.matchSystemColors)
+            apply()
+        }
+    }
+
+    fun parseTreeUri(uriString: String?): Uri? =
+        if (uriString.isNullOrBlank()) null else runCatching { Uri.parse(uriString) }.getOrNull()
+}
+`;
+
   const apkExtractorKt = `package app.parcel.apksharer
 
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import androidx.core.content.FileProvider
+import androidx.documentfile.provider.DocumentFile
 import java.io.File
 
 data class InstalledAppItem(
@@ -540,74 +655,134 @@ data class InstalledAppItem(
 )
 
 object ApkExtractor {
+    @Suppress("DEPRECATION")
     fun loadInstalledApps(context: Context): List<InstalledAppItem> {
         val pm = context.packageManager
-        val packages = pm.getInstalledPackages(PackageManager.GET_META_DATA)
+        val packages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0L))
+        } else {
+            pm.getInstalledPackages(PackageManager.GET_META_DATA)
+        }
         return packages.mapNotNull { pkg ->
             val appInfo = pkg.applicationInfo ?: return@mapNotNull null
-            val sourceFile = File(appInfo.sourceDir)
+            val sourceDir = appInfo.sourceDir ?: return@mapNotNull null
+            val sourceFile = File(sourceDir)
+            if (!sourceFile.exists()) return@mapNotNull null
             InstalledAppItem(
                 name = pm.getApplicationLabel(appInfo).toString(),
                 packageName = pkg.packageName,
                 versionName = pkg.versionName ?: "1.0",
-                sourceApkPath = appInfo.sourceDir,
+                sourceApkPath = sourceDir,
                 sizeBytes = sourceFile.length(),
                 isSystemApp = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
             )
         }.sortedBy { it.name.lowercase() }
     }
 
-    fun extractAndShare(context: Context, app: InstalledAppItem) {
+    fun extractApkFile(context: Context, app: InstalledAppItem): Result<File> = runCatching {
         val outDir = File(context.cacheDir, "apks").apply { mkdirs() }
-        val safeName = app.name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-        val safeVersion = app.versionName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val safeName = app.name.replace(Regex("[^a-zA-Z0-9._-]"), "_").replace(Regex("_+"), "_").trim('_').ifBlank { "app" }
+        val safeVersion = app.versionName.replace(Regex("[^a-zA-Z0-9._-]"), "_").replace(Regex("_+"), "_").trim('_').ifBlank { "1.0" }
         val outFile = File(outDir, "\${safeName}_\${safeVersion}.apk")
         File(app.sourceApkPath).copyTo(outFile, overwrite = true)
+        outFile
+    }
 
+    fun saveToTreeUri(context: Context, treeUri: Uri, file: File): Result<String> = runCatching {
+        val dir = DocumentFile.fromTreeUri(context, treeUri)
+            ?: error("Folder unavailable")
+        if (!dir.exists() || !dir.canWrite()) error("Cannot write to selected folder")
+        val mimeType = if (file.extension.equals("apk", ignoreCase = true)) {
+            "application/vnd.android.package-archive"
+        } else {
+            "*/*"
+        }
+        dir.findFile(file.name)?.delete()
+        val dest = dir.createFile(mimeType, file.name)
+            ?: error("Cannot create file")
+        context.contentResolver.openOutputStream(dest.uri, "w")?.use { out ->
+            file.inputStream().use { input -> input.copyTo(out) }
+        } ?: error("Cannot write file")
+        runCatching { file.delete() }
+        "\${dir.name ?: "Selected folder"}/\${file.name}"
+    }
+
+    fun shareFile(context: Context, app: InstalledAppItem, file: File) {
         val uri = FileProvider.getUriForFile(
             context,
             "\${context.packageName}.fileprovider",
-            outFile
+            file
         )
-
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "application/vnd.android.package-archive"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, "\${app.name} APK")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(shareIntent, "Share \${app.name} APK"))
+        val chooser = Intent.createChooser(shareIntent, "Share \${app.name} APK").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
     }
 }
 `;
 
   const mainActivityKt = `package app.parcel.apksharer
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             val context = LocalContext.current
-            val colorScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                dynamicLightColorScheme(context)
-            } else {
-                lightColorScheme()
+            var settings by remember { mutableStateOf(ParcelPrefs.load(context)) }
+            val darkTheme = when (settings.themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
             }
-            MaterialTheme(colorScheme = colorScheme) {
-                ParcelHomeScreen()
+            val colorScheme = if (settings.matchSystemColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            } else {
+                if (darkTheme) darkColorScheme() else lightColorScheme()
+            }
+            val shapes = if (settings.useMaterial3) {
+                Shapes(medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(24.dp))
+            } else {
+                Shapes(medium = RoundedCornerShape(8.dp), large = RoundedCornerShape(10.dp))
+            }
+            MaterialTheme(colorScheme = colorScheme, shapes = shapes) {
+                ParcelHomeScreen(settings) { next ->
+                    settings = next
+                    ParcelPrefs.save(context, next)
+                }
             }
         }
     }
@@ -615,19 +790,119 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ParcelHomeScreen() {
+fun ParcelHomeScreen(settings: ParcelSettings, onUpdateSettings: (ParcelSettings) -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     var query by remember { mutableStateOf("") }
-    val apps = remember { ApkExtractor.loadInstalledApps(context) }
-    val filtered = remember(query, apps) {
-        apps.filter {
-            it.name.contains(query, ignoreCase = true) ||
-                it.packageName.contains(query, ignoreCase = true)
+    var showSettings by remember { mutableStateOf(false) }
+    var pendingSaveApp by remember { mutableStateOf<InstalledAppItem?>(null) }
+    var apps by remember { mutableStateOf<List<InstalledAppItem>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        apps = withContext(Dispatchers.IO) { ApkExtractor.loadInstalledApps(context) }
+        isLoading = false
+    }
+
+    fun runSave(app: InstalledAppItem, treeUri: Uri) {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ApkExtractor.extractApkFile(context, app).mapCatching { file ->
+                    ApkExtractor.saveToTreeUri(context, treeUri, file).getOrThrow()
+                }
+            }
+            result.onSuccess { savedPath ->
+                snackbarHostState.showSnackbar("Saved to \$savedPath")
+            }.onFailure { err ->
+                snackbarHostState.showSnackbar("Save failed: \${err.localizedMessage ?: "error"}")
+            }
         }
     }
 
+    val folderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            onUpdateSettings(settings.copy(saveTreeUri = uri.toString()))
+            pendingSaveApp?.let { app -> runSave(app, uri) }
+        }
+        pendingSaveApp = null
+    }
+
+    BackHandler(enabled = showSettings) { showSettings = false }
+
+    if (showSettings) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("Settings") },
+                    navigationIcon = {
+                        IconButton(onClick = { showSettings = false }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { pad ->
+            Column(modifier = Modifier.padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalButton(onClick = { folderPicker.launch(ParcelPrefs.parseTreeUri(settings.saveTreeUri)) }) {
+                    Text("Change save folder")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemeMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = settings.themeMode == mode,
+                            onClick = { onUpdateSettings(settings.copy(themeMode = mode)) },
+                            label = { Text(mode.label) }
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Latest Material Design")
+                    Switch(checked = settings.useMaterial3, onCheckedChange = { onUpdateSettings(settings.copy(useMaterial3 = it)) })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Match system colors")
+                    Switch(checked = settings.matchSystemColors, onCheckedChange = { onUpdateSettings(settings.copy(matchSystemColors = it)) })
+                }
+                Button(onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ParcelPrefs.GITHUB_REPO_URL)).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        })
+                    }
+                }) {
+                    Text("Visit GitHub Repository")
+                }
+            }
+        }
+        return
+    }
+
+    val filtered = remember(query, apps) {
+        apps.filter { it.name.contains(query, true) || it.packageName.contains(query, true) }
+    }
+
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Parcel") }) }
+        topBar = {
+            TopAppBar(
+                title = { Text("Parcel") },
+                actions = {
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Settings")
+                    }
+                }
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
             OutlinedTextField(
@@ -637,18 +912,46 @@ fun ParcelHomeScreen() {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(16.dp)
             )
-            LazyColumn {
-                items(filtered, key = { it.packageName }) { app ->
-                    ListItem(
-                        headlineContent = { Text(app.name) },
-                        supportingContent = { Text("\${app.packageName} · v\${app.versionName}") },
-                        trailingContent = {
-                            FilledTonalButton(onClick = { ApkExtractor.extractAndShare(context, app) }) {
-                                Text("Share APK")
+            if (isLoading) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                LazyColumn {
+                    items(filtered, key = { it.packageName }) { app ->
+                        ListItem(
+                            headlineContent = { Text(app.name) },
+                            supportingContent = { Text("\${app.packageName} · v\${app.versionName}") },
+                            trailingContent = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    FilledTonalButton(onClick = {
+                                        val uri = ParcelPrefs.parseTreeUri(settings.saveTreeUri)
+                                        if (uri != null) {
+                                            runSave(app, uri)
+                                        } else {
+                                            pendingSaveApp = app
+                                            folderPicker.launch(null)
+                                        }
+                                    }) {
+                                        Text("Save")
+                                    }
+                                    IconButton(onClick = {
+                                        scope.launch {
+                                            val fileRes = withContext(Dispatchers.IO) {
+                                                ApkExtractor.extractApkFile(context, app)
+                                            }
+                                            fileRes.onSuccess { file ->
+                                                ApkExtractor.shareFile(context, app, file)
+                                            }
+                                        }
+                                    }) {
+                                        Icon(Icons.Default.Share, contentDescription = "Share")
+                                    }
+                                }
                             }
-                        }
-                    )
-                    HorizontalDivider()
+                        )
+                        HorizontalDivider()
+                    }
                 }
             }
         }
@@ -656,15 +959,18 @@ fun ParcelHomeScreen() {
 }
 `;
 
-  const readme = `# Parcel — Lightweight Material 3 Android APK Sharer
+  const readme = `# Parcel v2.0.0 — Lightweight Material 3 Android APK Converter & Sharer
 
 Minimal Jetpack Compose + Material 3 Dynamic Color Android project.
 
+## Repository
+https://github.com/pantropic/App-to-Apk
+
 ## Highlights
-- Uses Android PackageManager to list installed apps and locate base.apk.
-- Copies APK into cache and shares securely via FileProvider + Intent.ACTION_SEND.
-- Under 1.5 MB release build with R8 minification enabled.
-- Dynamic Material You colors on Android 12+.
+- Uses Android PackageManager to list installed apps and locate base + split APKs.
+- Saves APKs directly to a single permanent SAF folder chosen once on first save (changeable in Settings).
+- Shares cleanly via FileProvider + Intent.ACTION_SEND.
+- Settings for Light/Dark/System theme mode, Latest Material Design toggle, Match System Colors, and GitHub repository link.
 
 ## Build
 Open in Android Studio (Ladybug or newer) and run \`./gradlew assembleRelease\`.
@@ -672,7 +978,15 @@ Open in Android Studio (Ladybug or newer) and run \`./gradlew assembleRelease\`.
 
   return createZipArchive([
     { name: 'parcel-android/README.md', data: textEncoder.encode(readme) },
-    { name: 'parcel-android/app/build.gradle.kts', data: textEncoder.encode(buildGradle) },
+    { name: 'parcel-android/settings.gradle.kts', data: textEncoder.encode(settingsGradle) },
+    { name: 'parcel-android/gradle.properties', data: textEncoder.encode(gradleProperties) },
+    { name: 'parcel-android/build.gradle.kts', data: textEncoder.encode(rootBuildGradle) },
+    { name: 'parcel-android/app/build.gradle.kts', data: textEncoder.encode(appBuildGradle) },
+    { name: 'parcel-android/app/proguard-rules.pro', data: textEncoder.encode(proguardRules) },
+    {
+      name: 'parcel-android/app/src/main/res/values/strings.xml',
+      data: textEncoder.encode(stringsXml),
+    },
     {
       name: 'parcel-android/app/src/main/AndroidManifest.xml',
       data: textEncoder.encode(androidManifest),
@@ -680,6 +994,10 @@ Open in Android Studio (Ladybug or newer) and run \`./gradlew assembleRelease\`.
     {
       name: 'parcel-android/app/src/main/res/xml/file_paths.xml',
       data: textEncoder.encode(filePathsXml),
+    },
+    {
+      name: 'parcel-android/app/src/main/java/app/parcel/apksharer/ParcelPrefs.kt',
+      data: textEncoder.encode(parcelPrefsKt),
     },
     {
       name: 'parcel-android/app/src/main/java/app/parcel/apksharer/ApkExtractor.kt',

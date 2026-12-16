@@ -204,6 +204,75 @@
     --m3-on-tertiary-container: #ece3b8;
   }
 
+  [data-seed="system"] {
+    --m3-surface: #f8f9fa;
+    --m3-surface-low: #f1f3f4;
+    --m3-surface-container: #e8eaed;
+    --m3-surface-high: #dfe2e6;
+    --m3-surface-highest: #d7dbe0;
+    --m3-surface-card: #ffffff;
+    --m3-on-surface: #1f1f1f;
+    --m3-on-surface-variant: #444746;
+    --m3-outline: #747775;
+    --m3-outline-variant: #c4c7c5;
+
+    --m3-primary: #0b57d0;
+    --m3-on-primary: #ffffff;
+    --m3-primary-container: #d3e3fd;
+    --m3-on-primary-container: #041e49;
+
+    --m3-secondary-container: #c2e7ff;
+    --m3-on-secondary-container: #001d35;
+
+    --m3-tertiary-container: #c4eed0;
+    --m3-on-tertiary-container: #072711;
+  }
+
+  .dark[data-seed="system"] {
+    --m3-surface: #131314;
+    --m3-surface-low: #1b1b1d;
+    --m3-surface-container: #202124;
+    --m3-surface-high: #28292c;
+    --m3-surface-highest: #333538;
+    --m3-surface-card: #1e1f22;
+    --m3-on-surface: #e3e3e3;
+    --m3-on-surface-variant: #c4c7c5;
+    --m3-outline: #8e918f;
+    --m3-outline-variant: #444746;
+
+    --m3-primary: #a8c7fa;
+    --m3-on-primary: #062e6f;
+    --m3-primary-container: #0842a0;
+    --m3-on-primary-container: #d3e3fd;
+
+    --m3-secondary-container: #004a77;
+    --m3-on-secondary-container: #c2e7ff;
+
+    --m3-tertiary-container: #0f5223;
+    --m3-on-tertiary-container: #c4eed0;
+  }
+
+  /* Classic non-M3 styling when "Latest Material Design" is switched OFF */
+  [data-m3="false"] {
+    --m3-surface: #fafafa;
+    --m3-surface-low: #ffffff;
+    --m3-surface-container: #f2f2f2;
+    --m3-surface-high: #e8e8e8;
+    --m3-surface-highest: #dcdcdc;
+    --m3-surface-card: #ffffff;
+    --m3-outline-variant: #d0d0d0;
+  }
+
+  .dark[data-m3="false"] {
+    --m3-surface: #121212;
+    --m3-surface-low: #1c1c1c;
+    --m3-surface-container: #242424;
+    --m3-surface-high: #2d2d2d;
+    --m3-surface-highest: #383838;
+    --m3-surface-card: #1e1e1e;
+    --m3-outline-variant: #3c3c3c;
+  }
+
   html {
     font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
     background-color: var(--m3-surface);
@@ -213,6 +282,24 @@
   .font-mono {
     font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   }
+}
+
+[data-m3="false"] .rounded-3xl {
+  border-radius: 0.625rem;
+}
+
+[data-m3="false"] .rounded-2xl {
+  border-radius: 0.5rem;
+}
+
+[data-m3="false"] button.rounded-full:not([data-circle="true"]),
+[data-m3="false"] a.rounded-full:not([data-circle="true"]),
+[data-m3="false"] input.rounded-full,
+[data-m3="false"] select.rounded-full,
+[data-m3="false"] [role="group"].rounded-full,
+[data-m3="false"] [role="tablist"].rounded-full,
+[data-m3="false"] nav span.rounded-full:not([data-circle="true"]) {
+  border-radius: 0.5rem;
 }
 
 .m3-focus {

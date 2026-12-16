@@ -4,7 +4,6 @@ import {
   ChevronDown,
   FileArchive,
   Moon,
-  Package,
   Search,
   Sun,
   Upload,
@@ -28,6 +27,10 @@ import {
   formatApkFilename,
   formatBytes,
 } from './utils/apkPackager';
+import {
+  clearDirectoryHandle,
+  writeBytesToPersistedDirectory,
+} from './utils/directoryStorage';
 import { AppListRow } from './components/AppListRow';
 import { ExportsView } from './components/ExportsView';
 import { ImportPackageModal } from './components/ImportPackageModal';
@@ -36,34 +39,58 @@ import {
   DesktopNavigationRail,
   MobileBottomBar,
 } from './components/NavigationChrome';
+import { ParcelLogo } from './components/ParcelLogo';
+import { SaveFolderModal } from './components/SaveFolderModal';
 import { SettingsView } from './components/SettingsView';
 
 const STORAGE_EXPORTS_KEY = 'parcel_exports_v1';
-const STORAGE_SETTINGS_KEY = 'parcel_settings_v1';
+const STORAGE_SETTINGS_KEY = 'parcel_settings_v2';
+const LEGACY_SETTINGS_KEY = 'parcel_settings_v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
-  themeMode: 'light',
+  themeMode: 'system',
   themeSeed: 'sage',
+  useMaterial3: true,
+  matchSystemColors: false,
+  saveDirectoryName: null,
   filenamePattern: 'name_version',
   defaultIncludeSplits: true,
   defaultStripDebug: true,
   defaultSignArchive: true,
 };
 
+const VALID_MODES = new Set(['system', 'light', 'dark']);
 const VALID_SEEDS = new Set(['sage', 'ocean', 'slate', 'clay']);
 const VALID_PATTERNS = new Set(['name_version', 'package_versionCode', 'name_only']);
 
 function loadInitialSettings(): AppSettings {
   try {
-    const raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
+    const raw =
+      localStorage.getItem(STORAGE_SETTINGS_KEY) ??
+      localStorage.getItem(LEGACY_SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
     return {
-      themeMode: parsed.themeMode === 'dark' ? 'dark' : 'light',
+      themeMode:
+        parsed.themeMode && VALID_MODES.has(parsed.themeMode)
+          ? parsed.themeMode
+          : DEFAULT_SETTINGS.themeMode,
       themeSeed:
         parsed.themeSeed && VALID_SEEDS.has(parsed.themeSeed)
           ? parsed.themeSeed
           : DEFAULT_SETTINGS.themeSeed,
+      useMaterial3:
+        typeof parsed.useMaterial3 === 'boolean'
+          ? parsed.useMaterial3
+          : DEFAULT_SETTINGS.useMaterial3,
+      matchSystemColors:
+        typeof parsed.matchSystemColors === 'boolean'
+          ? parsed.matchSystemColors
+          : DEFAULT_SETTINGS.matchSystemColors,
+      saveDirectoryName:
+        typeof parsed.saveDirectoryName === 'string' && parsed.saveDirectoryName.trim()
+          ? parsed.saveDirectoryName.trim()
+          : null,
       filenamePattern:
         parsed.filenamePattern && VALID_PATTERNS.has(parsed.filenamePattern)
           ? parsed.filenamePattern
@@ -130,17 +157,36 @@ export default function App() {
 
   const [exportsList, setExportsList] = useState<ExportedApk[]>(loadInitialExports);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [saveFolderModalOpen, setSaveFolderModalOpen] = useState(false);
+  const [pendingSaveItem, setPendingSaveItem] = useState<ExportedApk | null>(null);
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
+  const [systemDark, setSystemDark] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false,
+  );
 
   // In-memory store for real binary APK bytes generated/imported during session
   const binaryCacheRef = useRef<Map<string, Uint8Array>>(new Map());
   const snackbarTimerRef = useRef<number | null>(null);
 
-  // Sync dark mode class and Material You seed attribute on <html>
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const resolvedDark =
+    settings.themeMode === 'dark' ||
+    (settings.themeMode === 'system' && systemDark);
+
+  // Sync dark mode class, Material 3 flag, and color seed attribute on <html>
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.seed = settings.themeSeed;
-    if (settings.themeMode === 'dark') {
+    root.dataset.seed = settings.matchSystemColors ? 'system' : settings.themeSeed;
+    root.dataset.m3 = settings.useMaterial3 ? 'true' : 'false';
+    if (resolvedDark) {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
@@ -150,7 +196,7 @@ export default function App() {
     } catch {
       // Ignore storage quota errors
     }
-  }, [settings]);
+  }, [settings, resolvedDark]);
 
   // Keep active conversion options synced with global defaults when changed in Settings
   useEffect(() => {
@@ -186,16 +232,21 @@ export default function App() {
     };
   }, []);
 
-  // Lock body scroll when mobile sheet or import modal is open, and allow Escape to close sheet
+  // Lock body scroll when overlay modal is open, and allow Escape to close sheet
   useEffect(() => {
-    const overlayOpen = mobileSheetOpen || importModalOpen;
+    const overlayOpen = mobileSheetOpen || importModalOpen || saveFolderModalOpen;
     if (!overlayOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && mobileSheetOpen) {
-        setMobileSheetOpen(false);
+      if (e.key === 'Escape') {
+        if (saveFolderModalOpen) {
+          setSaveFolderModalOpen(false);
+          setPendingSaveItem(null);
+        } else if (mobileSheetOpen) {
+          setMobileSheetOpen(false);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -203,7 +254,7 @@ export default function App() {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [mobileSheetOpen, importModalOpen]);
+  }, [mobileSheetOpen, importModalOpen, saveFolderModalOpen]);
 
   const showSnackbar = (message: string) => {
     setSnackbarMessage(message);
@@ -406,14 +457,55 @@ export default function App() {
     showSnackbar(`Converted ${created.length} apps to APK`);
   };
 
-  const handleDownloadExport = (item: ExportedApk) => {
+  const executeSaveToDirectory = async (item: ExportedApk, dirName: string) => {
     const bytes = getOrRebuildBytes(item);
+    const nativeWrite = await writeBytesToPersistedDirectory(bytes, item.filename);
+    if (nativeWrite.ok) {
+      showSnackbar(
+        `Saved ${item.filename} to ${nativeWrite.directoryName ?? dirName}`,
+      );
+      return;
+    }
+
     triggerBinaryDownload(
       bytes,
       item.filename,
       'application/vnd.android.package-archive',
     );
-    showSnackbar(`Downloading ${item.filename}`);
+    showSnackbar(`Saved ${item.filename} (${dirName})`);
+  };
+
+  const handleSaveExport = async (item: ExportedApk) => {
+    if (!settings.saveDirectoryName) {
+      setPendingSaveItem(item);
+      setSaveFolderModalOpen(true);
+      return;
+    }
+    await executeSaveToDirectory(item, settings.saveDirectoryName);
+  };
+
+  const handleSelectSaveFolder = async (
+    folderName: string,
+    isNativeHandle: boolean,
+  ) => {
+    if (!isNativeHandle) {
+      await clearDirectoryHandle();
+    }
+    setSettings((prev) => ({ ...prev, saveDirectoryName: folderName }));
+    setSaveFolderModalOpen(false);
+    const pending = pendingSaveItem;
+    setPendingSaveItem(null);
+    if (pending) {
+      await executeSaveToDirectory(pending, folderName);
+    } else {
+      showSnackbar(`Save directory set to ${folderName}`);
+    }
+  };
+
+  const handleResetSaveDirectory = async () => {
+    await clearDirectoryHandle();
+    setSettings((prev) => ({ ...prev, saveDirectoryName: null }));
+    showSnackbar('Reset saved directory — Parcel will ask on next save');
   };
 
   const handleShareExport = async (item: ExportedApk) => {
@@ -590,11 +682,11 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         exportsCount={exportsList.length}
-        themeMode={settings.themeMode}
+        resolvedDark={resolvedDark}
         onToggleTheme={() =>
           setSettings((s) => ({
             ...s,
-            themeMode: s.themeMode === 'dark' ? 'light' : 'dark',
+            themeMode: resolvedDark ? 'light' : 'dark',
           }))
         }
         onOpenImport={() => setImportModalOpen(true)}
@@ -605,10 +697,8 @@ export default function App() {
         {/* Compact Mobile Top App Bar (56px, paired with 64px Bottom Bar = 120px <= 15% of 844px) */}
         <header className="lg:hidden sticky top-0 z-30 h-14 px-4 bg-[var(--m3-surface)]/92 backdrop-blur-md border-b border-[var(--m3-outline-variant)]/40 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-[var(--m3-primary)] text-[var(--m3-on-primary)] flex items-center justify-center shrink-0">
-              <Package size={17} strokeWidth={2.2} aria-hidden="true" />
-            </div>
-            <span className="text-base font-semibold tracking-tight text-[var(--m3-on-surface)] truncate">
+            <ParcelLogo size={32} className="shrink-0" />
+            <span className="text-lg font-bold tracking-tight text-[var(--m3-on-surface)] truncate">
               Parcel
             </span>
           </div>
@@ -616,6 +706,7 @@ export default function App() {
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
+              data-circle="true"
               onClick={() => setImportModalOpen(true)}
               aria-label="Import APK or Web App"
               className="m3-focus min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center text-[var(--m3-on-surface-variant)] hover:bg-[var(--m3-surface-high)] cursor-pointer"
@@ -624,20 +715,21 @@ export default function App() {
             </button>
             <button
               type="button"
+              data-circle="true"
               onClick={() =>
                 setSettings((s) => ({
                   ...s,
-                  themeMode: s.themeMode === 'dark' ? 'light' : 'dark',
+                  themeMode: resolvedDark ? 'light' : 'dark',
                 }))
               }
               aria-label={
-                settings.themeMode === 'dark'
+                resolvedDark
                   ? 'Switch to light theme'
                   : 'Switch to dark theme'
               }
               className="m3-focus min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center text-[var(--m3-on-surface-variant)] hover:bg-[var(--m3-surface-high)] cursor-pointer"
             >
-              {settings.themeMode === 'dark' ? (
+              {resolvedDark ? (
                 <Sun size={19} aria-hidden="true" />
               ) : (
                 <Moon size={19} aria-hidden="true" />
@@ -648,6 +740,25 @@ export default function App() {
 
         {/* Main Scroll Workspace */}
         <main className="flex-1 w-full max-w-[1340px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-24 lg:pb-10">
+          {/* Desktop Brand Heading Bar */}
+          <div className="hidden lg:flex items-center justify-between gap-4 pb-5 mb-6 border-b border-[var(--m3-outline-variant)]/40">
+            <div className="flex items-center gap-3">
+              <ParcelLogo size={38} className="shrink-0" />
+              <div>
+                <div className="flex items-baseline gap-2.5">
+                  <span className="text-xl font-bold tracking-tight text-[var(--m3-on-surface)]">
+                    Parcel
+                  </span>
+                  <span className="text-xs font-mono text-[var(--m3-on-surface-variant)]">
+                    v2.0.0
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--m3-on-surface-variant)]">
+                  Lightweight Material 3 APK Converter, Saver &amp; Sharer
+                </p>
+              </div>
+            </div>
+          </div>
           {activeTab === 'apps' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left / Primary Column: Installed Apps List */}
@@ -865,8 +976,9 @@ export default function App() {
                   progressPercent={progressPercent}
                   latestExport={latestExportForSelected}
                   onConvert={(target) => convertSingleApp(target, false)}
-                  onDownloadExport={handleDownloadExport}
+                  onSaveExport={handleSaveExport}
                   onShareExport={handleShareExport}
+                  saveDirectoryName={settings.saveDirectoryName}
                   onCopyText={handleCopyText}
                 />
               </aside>
@@ -876,7 +988,7 @@ export default function App() {
           {activeTab === 'exports' && (
             <ExportsView
               exportsList={exportsList}
-              onDownload={handleDownloadExport}
+              onSave={handleSaveExport}
               onShare={handleShareExport}
               onDelete={(id) => {
                 setExportsList((prev) => prev.filter((item) => item.id !== id));
@@ -897,6 +1009,11 @@ export default function App() {
             <SettingsView
               settings={settings}
               onUpdateSettings={setSettings}
+              onChangeSaveDirectory={() => {
+                setPendingSaveItem(null);
+                setSaveFolderModalOpen(true);
+              }}
+              onResetSaveDirectory={handleResetSaveDirectory}
               onDownloadAndroidSource={handleDownloadAndroidSource}
             />
           )}
@@ -931,8 +1048,9 @@ export default function App() {
               progressPercent={progressPercent}
               latestExport={latestExportForSelected}
               onConvert={(target) => convertSingleApp(target, false)}
-              onDownloadExport={handleDownloadExport}
+              onSaveExport={handleSaveExport}
               onShareExport={handleShareExport}
+              saveDirectoryName={settings.saveDirectoryName}
               onCopyText={handleCopyText}
               onCloseMobile={() => setMobileSheetOpen(false)}
               isSheet
@@ -940,6 +1058,18 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Permanent Save Directory Selection Modal (first save or Settings change) */}
+      <SaveFolderModal
+        isOpen={saveFolderModalOpen}
+        currentFolder={settings.saveDirectoryName}
+        pendingFilename={pendingSaveItem?.filename ?? null}
+        onClose={() => {
+          setSaveFolderModalOpen(false);
+          setPendingSaveItem(null);
+        }}
+        onSelectFolder={handleSelectSaveFolder}
+      />
 
       {/* Import Local Archive / Web App to APK Modal */}
       <ImportPackageModal

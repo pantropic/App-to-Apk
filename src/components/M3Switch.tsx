@@ -32,6 +32,7 @@ export function M3Switch({
         id={id}
         type="button"
         role="switch"
+        data-circle="true"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={`m3-focus relative inline-flex h-8 w-[52px] shrink-0 items-center rounded-full border-2 transition-colors cursor-pointer ${

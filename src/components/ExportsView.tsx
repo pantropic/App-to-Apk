@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   Archive,
   Copy,
-  Download,
+  FolderDown,
   Package,
   QrCode,
   Share2,
@@ -15,7 +15,7 @@ import { QrCodeSvg } from './QrCodeSvg';
 
 interface ExportsViewProps {
   exportsList: ExportedApk[];
-  onDownload: (item: ExportedApk) => void;
+  onSave: (item: ExportedApk) => void;
   onShare: (item: ExportedApk) => void;
   onDelete: (id: string) => void;
   onClearAll: () => void;
@@ -25,7 +25,7 @@ interface ExportsViewProps {
 
 export function ExportsView({
   exportsList,
-  onDownload,
+  onSave,
   onShare,
   onDelete,
   onClearAll,
@@ -156,12 +156,12 @@ export function ExportsView({
                 <div className="flex items-center flex-wrap gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => onDownload(item)}
-                    aria-label={`Download ${item.filename}`}
+                    onClick={() => onSave(item)}
+                    aria-label={`Save ${item.filename}`}
                     className="m3-focus min-h-[42px] px-4 rounded-full bg-[var(--m3-primary-container)] text-[var(--m3-on-primary-container)] text-xs font-semibold inline-flex items-center gap-1.5 hover:brightness-95 cursor-pointer whitespace-nowrap"
                   >
-                    <Download size={15} aria-hidden="true" />
-                    <span>Download</span>
+                    <FolderDown size={15} aria-hidden="true" />
+                    <span>Save</span>
                   </button>
 
                   <button
@@ -176,6 +176,7 @@ export function ExportsView({
 
                   <button
                     type="button"
+                    data-circle="true"
                     onClick={() =>
                       setExpandedQrId((cur) => (cur === item.id ? null : item.id))
                     }
@@ -188,6 +189,7 @@ export function ExportsView({
 
                   <button
                     type="button"
+                    data-circle="true"
                     onClick={() =>
                       onCopyText(item.sha256, `Copied SHA-256 for ${item.appName}`)
                     }
@@ -199,6 +201,7 @@ export function ExportsView({
 
                   <button
                     type="button"
+                    data-circle="true"
                     onClick={() => onDelete(item.id)}
                     aria-label={`Delete ${item.filename}`}
                     className="m3-focus min-h-[42px] min-w-[42px] rounded-full text-[var(--m3-on-surface-variant)] hover:bg-[var(--m3-error-container)] hover:text-[var(--m3-on-error-container)] flex items-center justify-center transition-colors cursor-pointer"

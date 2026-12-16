@@ -199,6 +199,7 @@ export function ImportPackageModal({
           </h2>
           <button
             type="button"
+            data-circle="true"
             onClick={handleClose}
             aria-label="Close package modal"
             className="m3-focus min-h-[44px] min-w-[44px] -mr-2 rounded-full flex items-center justify-center text-[var(--m3-on-surface-variant)] hover:bg-[var(--m3-surface-high)] cursor-pointer"
