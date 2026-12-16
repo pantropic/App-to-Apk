@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, FileArchive, Globe, Upload, X } from 'lucide-react';
 import type { ZipEntryInfo } from '../types/apk';
 import {
@@ -57,16 +57,20 @@ export function ImportPackageModal({
   const [webError, setWebError] = useState<string | null>(null);
   const [submittingWeb, setSubmittingWeb] = useState(false);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     setParsedFile(null);
     setCustomOutputName('');
     setFileError(null);
     setWebError(null);
     onClose();
-  };
+  }, [onClose]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setFileError(null);
+      setWebError(null);
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         handleClose();
@@ -74,7 +78,7 @@ export function ImportPackageModal({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen]);
+  }, [isOpen, handleClose]);
 
   if (!isOpen) return null;
 
@@ -91,7 +95,7 @@ export function ImportPackageModal({
         return;
       }
       const sha256 = await computeSha256Hex(bytes);
-      const baseName = file.name.replace(/\.(apk|apks|xapk|zip)$/i, '');
+      const baseName = file.name.replace(/\.(apk|apks|xapk|apkm|zip)$/i, '');
       setCustomOutputName(`${sanitizeSegment(baseName) || 'imported_app'}.apk`);
       setParsedFile({
         originalName: file.name,
@@ -154,7 +158,16 @@ export function ImportPackageModal({
       setWebError('Enter a valid Android package ID (e.g. com.example.myapp).');
       return;
     }
-    if (!/^https?:\/\/.+/.test(trimmedUrl)) {
+    let validHttpUrl = false;
+    try {
+      const parsedUrl = new URL(trimmedUrl);
+      validHttpUrl =
+        (parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:') &&
+        Boolean(parsedUrl.hostname);
+    } catch {
+      validHttpUrl = false;
+    }
+    if (!validHttpUrl) {
       setWebError('Enter a valid URL starting with https:// or http://.');
       return;
     }
@@ -172,6 +185,10 @@ export function ImportPackageModal({
       setWebUrl('');
       setWebVersion('1.0.0');
       onClose();
+    } catch (err) {
+      setWebError(
+        err instanceof Error ? err.message : 'Unable to build Web App APK.',
+      );
     } finally {
       setSubmittingWeb(false);
     }
@@ -249,14 +266,15 @@ export function ImportPackageModal({
             <p className="text-sm text-[var(--m3-on-surface-variant)] leading-relaxed">
               Select any local <span className="font-mono text-xs">.apk</span>,{' '}
               <span className="font-mono text-xs">.apks</span>,{' '}
-              <span className="font-mono text-xs">.xapk</span>, or{' '}
+              <span className="font-mono text-xs">.xapk</span>,{' '}
+              <span className="font-mono text-xs">.apkm</span>, or{' '}
               <span className="font-mono text-xs">.zip</span> bundle to inspect its entries, verify SHA-256, and repackage it for sharing.
             </p>
 
             <input
               ref={fileInputRef}
               type="file"
-              accept=".apk,.apks,.xapk,.zip"
+              accept=".apk,.apks,.xapk,.apkm,.zip"
               className="hidden"
               onChange={(e) => {
                 void handleFileSelected(e.target.files?.[0]);

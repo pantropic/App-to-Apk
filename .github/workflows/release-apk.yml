@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       version_tag:
-        description: 'Release tag (e.g. v2.0.0 or latest)'
+        description: 'Release tag (e.g. v3 or latest)'
         required: true
-        default: 'v2.0.0'
+        default: 'v3'
         type: string
 
 permissions:

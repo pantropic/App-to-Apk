@@ -348,13 +348,13 @@ export function SettingsView({
         </div>
       </div>
 
-      {/* Direct GitHub Repository Link & About Parcel v2 */}
+      {/* Direct GitHub Repository Link & About Parcel v3 */}
       <div className="rounded-3xl bg-[var(--m3-surface-low)] border border-[var(--m3-outline-variant)]/45 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5 min-w-0">
           <ParcelLogo size={44} className="shrink-0" />
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-[var(--m3-on-surface)]">
-              Parcel · v2.0.0
+              Parcel · v3 · by AK
             </h2>
             <p className="text-xs text-[var(--m3-on-surface-variant)] mt-0.5 leading-relaxed">
               Source code, Android APK releases, and issue tracker on GitHub.
@@ -384,7 +384,7 @@ export function SettingsView({
           </div>
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-[var(--m3-on-surface)]">
-              Native Android Material 3 Source (v2)
+              Native Android Material 3 Source (v3)
             </h2>
             <p className="text-xs text-[var(--m3-on-surface-variant)] mt-1 leading-relaxed max-w-xl">
               Download the lightweight Jetpack Compose Kotlin project using{' '}

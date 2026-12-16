@@ -115,7 +115,7 @@ test('generateQrMatrix produces deterministic 21x21 boolean grid with finder cor
   assert.deepEqual(m1, m2);
 });
 
-test('buildAndroidProjectZip builds valid ZIP containing complete Parcel v2 Jetpack Compose Material 3 source files', () => {
+test('buildAndroidProjectZip builds valid ZIP containing complete Parcel v3 Jetpack Compose Material 3 source files', () => {
   const zipBytes = buildAndroidProjectZip();
   const entries = inspectZipArchive(zipBytes);
   const names = entries.map((e) => e.name);
@@ -127,14 +127,19 @@ test('buildAndroidProjectZip builds valid ZIP containing complete Parcel v2 Jetp
   assert.ok(names.includes('parcel-android/app/src/main/res/values/strings.xml'));
   assert.ok(names.some((n) => n.endsWith('MainActivity.kt')));
   assert.ok(names.some((n) => n.endsWith('ApkExtractor.kt')));
+  assert.ok(names.some((n) => n.endsWith('InstallStatusReceiver.kt')));
+  assert.ok(names.some((n) => n.endsWith('ApkPackageInstaller.kt')));
   assert.ok(names.some((n) => n.endsWith('ParcelPrefs.kt')));
   assert.ok(names.some((n) => n.endsWith('AndroidManifest.xml')));
 
   const rawText = new TextDecoder().decode(zipBytes);
   assert.ok(rawText.includes('val safeVersion = app.versionName.replace'));
-  assert.ok(rawText.includes('versionName = "2.0.0"'));
+  assert.ok(rawText.includes('versionCode = 4'));
+  assert.ok(rawText.includes('versionName = "3.0"'));
+  assert.ok(rawText.includes('VERSION_LABEL = "v3"'));
   assert.ok(rawText.includes('OpenDocumentTree'));
-  assert.ok(rawText.includes('BackHandler(enabled = showSettings)'));
+  assert.ok(rawText.includes('REQUEST_INSTALL_PACKAGES'));
+  assert.ok(rawText.includes('BackHandler(enabled = activeTab != HomeTab.APPS)'));
   assert.ok(rawText.includes('"*/*"'));
   assert.ok(rawText.includes('https://github.com/pantropic/App-to-Apk'));
 });
@@ -157,7 +162,7 @@ test('buildApkBytes XML-escapes special characters in AndroidManifest.xml', () =
   assert.ok(text.includes('android:versionName="1.0 &amp; beta"'));
 });
 
-test('inspectZipArchive throws on non-archive buffers', () => {
+test('inspectZipArchive throws on non-archive buffers and invalid central directory offsets', () => {
   assert.throws(
     () => inspectZipArchive(new TextEncoder().encode('plain text not a zip')),
     /too small|Invalid archive/i,
@@ -165,6 +170,17 @@ test('inspectZipArchive throws on non-archive buffers', () => {
   assert.throws(
     () => inspectZipArchive(new Uint8Array(64)),
     /Invalid archive/i,
+  );
+
+  // Craft EOCD pointing beyond buffer end
+  const corrupt = new Uint8Array(22);
+  const cv = new DataView(corrupt.buffer);
+  cv.setUint32(0, 0x06054b50, true);
+  cv.setUint16(10, 1, true);
+  cv.setUint32(16, 9999, true);
+  assert.throws(
+    () => inspectZipArchive(corrupt),
+    /central directory offset/i,
   );
 });
 

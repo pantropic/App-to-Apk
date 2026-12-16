@@ -3,6 +3,7 @@ import {
   CheckSquare,
   ChevronDown,
   FileArchive,
+  HardDriveDownload,
   Moon,
   Search,
   Sun,
@@ -35,6 +36,7 @@ import { AppListRow } from './components/AppListRow';
 import { ExportsView } from './components/ExportsView';
 import { ImportPackageModal } from './components/ImportPackageModal';
 import { InspectorPanel } from './components/InspectorPanel';
+import { InstallerView } from './components/InstallerView';
 import {
   DesktopNavigationRail,
   MobileBottomBar,
@@ -159,6 +161,10 @@ export default function App() {
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [saveFolderModalOpen, setSaveFolderModalOpen] = useState(false);
   const [pendingSaveItem, setPendingSaveItem] = useState<ExportedApk | null>(null);
+  const [pendingRawSave, setPendingRawSave] = useState<{
+    bytes: Uint8Array;
+    filename: string;
+  } | null>(null);
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
   const [systemDark, setSystemDark] = useState(() =>
     typeof window !== 'undefined'
@@ -169,6 +175,17 @@ export default function App() {
   // In-memory store for real binary APK bytes generated/imported during session
   const binaryCacheRef = useRef<Map<string, Uint8Array>>(new Map());
   const snackbarTimerRef = useRef<number | null>(null);
+
+  const cacheBinary = (id: string, bytes: Uint8Array) => {
+    const cache = binaryCacheRef.current;
+    if (cache.size >= 40 && !cache.has(id)) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey !== undefined) {
+        cache.delete(oldestKey);
+      }
+    }
+    cache.set(id, bytes);
+  };
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -244,6 +261,7 @@ export default function App() {
         if (saveFolderModalOpen) {
           setSaveFolderModalOpen(false);
           setPendingSaveItem(null);
+          setPendingRawSave(null);
         } else if (mobileSheetOpen) {
           setMobileSheetOpen(false);
         }
@@ -337,7 +355,7 @@ export default function App() {
       signArchive: item.conversionFlags?.signArchive ?? true,
       filenamePattern: settings.filenamePattern,
     });
-    binaryCacheRef.current.set(item.id, bytes);
+    cacheBinary(item.id, bytes);
     return bytes;
   };
 
@@ -371,7 +389,7 @@ export default function App() {
     );
     const exportId = `exp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
-    binaryCacheRef.current.set(exportId, bytes);
+    cacheBinary(exportId, bytes);
 
     const record: ExportedApk = {
       id: exportId,
@@ -421,7 +439,7 @@ export default function App() {
         conversionOptions.format,
       );
       const exportId = `exp-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`;
-      binaryCacheRef.current.set(exportId, bytes);
+      cacheBinary(exportId, bytes);
 
       created.push({
         id: exportId,
@@ -457,31 +475,55 @@ export default function App() {
     showSnackbar(`Converted ${created.length} apps to APK`);
   };
 
-  const executeSaveToDirectory = async (item: ExportedApk, dirName: string) => {
-    const bytes = getOrRebuildBytes(item);
-    const nativeWrite = await writeBytesToPersistedDirectory(bytes, item.filename);
+  const executeSaveRawToDirectory = async (
+    bytes: Uint8Array,
+    filename: string,
+    dirName: string,
+  ) => {
+    const nativeWrite = await writeBytesToPersistedDirectory(bytes, filename);
     if (nativeWrite.ok) {
       showSnackbar(
-        `Saved ${item.filename} to ${nativeWrite.directoryName ?? dirName}`,
+        `Saved ${filename} to ${nativeWrite.directoryName ?? dirName}`,
       );
       return;
     }
 
     triggerBinaryDownload(
       bytes,
-      item.filename,
-      'application/vnd.android.package-archive',
+      filename,
+      filename.endsWith('.apk')
+        ? 'application/vnd.android.package-archive'
+        : 'application/octet-stream',
     );
-    showSnackbar(`Saved ${item.filename} (${dirName})`);
+    showSnackbar(`Saved ${filename} (${dirName})`);
+  };
+
+  const executeSaveToDirectory = async (item: ExportedApk, dirName: string) => {
+    const bytes = getOrRebuildBytes(item);
+    await executeSaveRawToDirectory(bytes, item.filename, dirName);
   };
 
   const handleSaveExport = async (item: ExportedApk) => {
     if (!settings.saveDirectoryName) {
+      setPendingRawSave(null);
       setPendingSaveItem(item);
       setSaveFolderModalOpen(true);
       return;
     }
     await executeSaveToDirectory(item, settings.saveDirectoryName);
+  };
+
+  const handleSaveStagedPackage = async (
+    bytes: Uint8Array,
+    filename: string,
+  ) => {
+    if (!settings.saveDirectoryName) {
+      setPendingSaveItem(null);
+      setPendingRawSave({ bytes, filename });
+      setSaveFolderModalOpen(true);
+      return;
+    }
+    await executeSaveRawToDirectory(bytes, filename, settings.saveDirectoryName);
   };
 
   const handleSelectSaveFolder = async (
@@ -494,9 +536,17 @@ export default function App() {
     setSettings((prev) => ({ ...prev, saveDirectoryName: folderName }));
     setSaveFolderModalOpen(false);
     const pending = pendingSaveItem;
+    const rawPending = pendingRawSave;
     setPendingSaveItem(null);
+    setPendingRawSave(null);
     if (pending) {
       await executeSaveToDirectory(pending, folderName);
+    } else if (rawPending) {
+      await executeSaveRawToDirectory(
+        rawPending.bytes,
+        rawPending.filename,
+        folderName,
+      );
     } else {
       showSnackbar(`Save directory set to ${folderName}`);
     }
@@ -562,7 +612,7 @@ export default function App() {
     entries: string[];
   }) => {
     const exportId = `imp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    binaryCacheRef.current.set(exportId, result.bytes);
+    cacheBinary(exportId, result.bytes);
 
     const record: ExportedApk = {
       id: exportId,
@@ -623,7 +673,7 @@ export default function App() {
     const sha256 = await computeSha256Hex(bytes);
     const filename = formatApkFilename(syntheticApp, settings.filenamePattern, 'apk');
     const exportId = `webexp-${Date.now()}`;
-    binaryCacheRef.current.set(exportId, bytes);
+    cacheBinary(exportId, bytes);
 
     const record: ExportedApk = {
       id: exportId,
@@ -698,9 +748,14 @@ export default function App() {
         <header className="lg:hidden sticky top-0 z-30 h-14 px-4 bg-[var(--m3-surface)]/92 backdrop-blur-md border-b border-[var(--m3-outline-variant)]/40 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <ParcelLogo size={32} className="shrink-0" />
-            <span className="text-lg font-bold tracking-tight text-[var(--m3-on-surface)] truncate">
-              Parcel
-            </span>
+            <div className="flex items-baseline gap-1.5 min-w-0">
+              <span className="text-lg font-bold tracking-tight text-[var(--m3-on-surface)] truncate">
+                Parcel
+              </span>
+              <span className="text-[11px] font-mono text-[var(--m3-on-surface-variant)] shrink-0">
+                v3
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
@@ -750,14 +805,25 @@ export default function App() {
                     Parcel
                   </span>
                   <span className="text-xs font-mono text-[var(--m3-on-surface-variant)]">
-                    v2.0.0
+                    v3
                   </span>
                 </div>
                 <p className="text-xs text-[var(--m3-on-surface-variant)]">
-                  Lightweight Material 3 APK Converter, Saver &amp; Sharer
+                  Material 3 APK Converter, Package Installer &amp; Sharer
                 </p>
               </div>
             </div>
+
+            {activeTab !== 'installer' && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('installer')}
+                className="m3-focus min-h-[40px] px-4 rounded-full bg-[var(--m3-secondary-container)] text-[var(--m3-on-secondary-container)] text-xs font-semibold inline-flex items-center gap-2 hover:brightness-95 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <HardDriveDownload size={15} aria-hidden="true" />
+                <span>Open Installer</span>
+              </button>
+            )}
           </div>
           {activeTab === 'apps' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -985,6 +1051,14 @@ export default function App() {
             </div>
           )}
 
+          {activeTab === 'installer' && (
+            <InstallerView
+              onSaveStagedPackage={handleSaveStagedPackage}
+              onCopyText={handleCopyText}
+              onShowSnackbar={showSnackbar}
+            />
+          )}
+
           {activeTab === 'exports' && (
             <ExportsView
               exportsList={exportsList}
@@ -1011,6 +1085,7 @@ export default function App() {
               onUpdateSettings={setSettings}
               onChangeSaveDirectory={() => {
                 setPendingSaveItem(null);
+                setPendingRawSave(null);
                 setSaveFolderModalOpen(true);
               }}
               onResetSaveDirectory={handleResetSaveDirectory}
@@ -1063,10 +1138,11 @@ export default function App() {
       <SaveFolderModal
         isOpen={saveFolderModalOpen}
         currentFolder={settings.saveDirectoryName}
-        pendingFilename={pendingSaveItem?.filename ?? null}
+        pendingFilename={pendingSaveItem?.filename ?? pendingRawSave?.filename ?? null}
         onClose={() => {
           setSaveFolderModalOpen(false);
           setPendingSaveItem(null);
+          setPendingRawSave(null);
         }}
         onSelectFolder={handleSelectSaveFolder}
       />

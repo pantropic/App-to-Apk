@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Top lid facet with crisp gap for Android 13+ monochrome theming -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M54,28L77.5,41L54,54L30.5,41Z" />
+    <!-- Left front facet -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M29,43.5L52.5,56.5V80.5L29,67.5Z" />
+    <!-- Right facet -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M79,43.5L55.5,56.5V80.5L79,67.5Z" />
+</vector>

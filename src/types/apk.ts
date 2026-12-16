@@ -11,7 +11,9 @@ export type FilenamePattern =
 
 export type ThemeSeed = 'sage' | 'ocean' | 'slate' | 'clay';
 
-export type ActiveTab = 'apps' | 'exports' | 'settings';
+export type ActiveTab = 'apps' | 'installer' | 'exports' | 'settings';
+
+export type InstallPackageFormat = 'apk' | 'split_apk' | 'xapk' | 'apks' | 'apkm';
 
 export type AppGlyphKey =
   | 'signal'
@@ -64,6 +66,41 @@ export interface ZipEntryInfo {
   uncompressedSize: number;
   compressedSize: number;
   crc32: string;
+  compressionMethod?: number;
+  localHeaderOffset?: number;
+}
+
+export interface InstallSplitComponent {
+  id: string;
+  filename: string;
+  sizeBytes: number;
+  kind: 'base' | 'abi' | 'density' | 'locale' | 'feature' | 'obb';
+  description: string;
+  selected: boolean;
+  crc32?: string;
+  rawBytes?: Uint8Array;
+  archiveEntry?: ZipEntryInfo;
+}
+
+export interface InspectedInstallPackage {
+  id: string;
+  displayName: string;
+  packageName: string;
+  versionName: string;
+  versionCode: number | null;
+  minSdk: number | null;
+  targetSdk: number | null;
+  format: InstallPackageFormat;
+  sourceFilenames: string[];
+  totalBytes: number;
+  sha256: string;
+  isSigned: boolean;
+  hasDexCode: boolean;
+  hasManifest: boolean;
+  hasObbAssets: boolean;
+  components: InstallSplitComponent[];
+  warnings: string[];
+  rawArchiveBytes?: Uint8Array;
 }
 
 export interface ExportedApk {

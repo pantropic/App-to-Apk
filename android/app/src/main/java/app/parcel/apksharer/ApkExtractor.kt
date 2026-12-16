@@ -60,7 +60,7 @@ object ApkExtractor {
             InstalledAppItem(
                 name = pm.getApplicationLabel(appInfo).toString(),
                 packageName = pkg.packageName,
-                versionName = pkg.versionName ?: "1.0",
+                versionName = pkg.versionName?.takeIf { it.isNotBlank() } ?: "1.0",
                 sourceApkPath = sourceDir,
                 splitApkPaths = splitPaths,
                 sizeBytes = totalBytes,

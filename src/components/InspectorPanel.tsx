@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -56,11 +56,24 @@ export function InspectorPanel({
   const [showContents, setShowContents] = useState(false);
   const [showQr, setShowQr] = useState(true);
   const [copiedHash, setCopiedHash] = useState(false);
+  const copiedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = null;
+    }
     setShowContents(false);
     setCopiedHash(false);
   }, [app?.id, latestExport?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!app) {
     return (
@@ -88,7 +101,13 @@ export function InspectorPanel({
     if (!latestExport) return;
     onCopyText(latestExport.sha256, 'SHA-256 checksum copied');
     setCopiedHash(true);
-    window.setTimeout(() => setCopiedHash(false), 1800);
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+    }
+    copiedTimerRef.current = window.setTimeout(() => {
+      copiedTimerRef.current = null;
+      setCopiedHash(false);
+    }, 1800);
   };
 
   return (

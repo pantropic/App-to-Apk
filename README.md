@@ -1,115 +1,98 @@
-# Parcel v2.0.0
+# Parcel v3 — Lightweight Material 3 APK Converter, Installer & Sharer
 
-**Save, inspect, package, and share Android apps as APK or APKS files.**
+Parcel is a lightweight **Material 3** Android app and web companion for extracting, packaging, installing, saving, inspecting, and sharing Android apps as `.apk`, **Split APK**, `.xapk`, `.apks`, and `.apkm` packages completely offline.
 
-Parcel is a lightweight Material 3 Android app with a web companion. The native
-app works locally on your device, so you can export installed apps without
-uploading them to a server.
+**Author:** AK  
+**Repository:** [https://github.com/pantropic/App-to-Apk](https://github.com/pantropic/App-to-Apk)
 
-[Download the latest Android APK](https://github.com/pantropic/App-to-Apk/releases/latest)
-· [View all releases](https://github.com/pantropic/App-to-Apk/releases)
-· [Source code](https://github.com/pantropic/App-to-Apk)
+## What's New in v3
 
-## What's new in v2.0.0
-
-- **Save exports to a chosen folder.** Choose a destination once and save
-  future APK and APKS exports there. Android uses the system folder picker; the
-  web companion supports File System Access where available and remembers your
-  folder preference.
-- **Manage your save folder in Settings.** See the current destination, change
-  it, or reset it at any time.
-- **Choose your appearance.** Use System, Light, or Dark theme, enable or
-  disable the latest Material 3 design, and choose between system colors and a
-  custom tonal seed.
-- **Updated Parcel branding.** Find the new Material-inspired logo and a link
-  to the project on GitHub in Settings.
-- **Updated Android toolchain.** AGP 8.10.0, Kotlin 2.1.21, Compose BOM
-  2025.12.00, Gradle 8.11.1, and Android SDK 36.
+- **Stability & Debug Polish**: Hardened ZIP/APK central directory boundary checks, nested `base.apk` manifest parsing for `.apks`/`.apkm` bundles, timer/memory cleanup, and smoother Android status bar & installer session state handling.
+- **Multi-Format Package Installer Tab**: Dedicated **Installer** bottom tab supporting `.apk`, **Split APK** sets, `.xapk`, `.apks`, and `.apkm` files with archive verification, split selection, and native Android `PackageInstaller` sessions.
+- **Save APK Directly to Device Folder**: Pick a single destination folder once (`OpenDocumentTree` on Android; File System Access / persistent folder preference on Web) and save all future `.apk` / `.apks` exports directly into that directory without being asked again.
+- **Change Save Folder in Settings**: View your current destination directory and switch or reset it anytime from **Settings**.
+- **Light, Dark & System Appearance**: Explicit **System**, **Light**, and **Dark** theme modes.
+- **Latest Material Design & System Colors Toggles**: Switch **Latest Material Design (M3)** on/off and toggle **Match system colors** (Android 12+ Dynamic Color / System palette vs custom tonal seed).
+- **Parcel Material Logo & Direct GitHub Link**: Google-style Material Design Parcel logo and direct link to `https://github.com/pantropic/App-to-Apk` in Settings.
+- **Updated Tooling & Libraries**: Built with AGP `8.10.0`, Kotlin `2.1.21`, Jetpack Compose BOM `2025.12.00`, `activity-compose` `1.10.1`, `core-ktx` `1.16.0`, `documentfile` `1.1.0`, `compileSdk 36`, and Gradle `8.11.1`.
 
 ## Features
 
-- **Save and share APKs.** Export a single APK or a split APKS bundle to your
-  chosen folder, or share it using Android's Share Sheet. The web companion
-  supports browser sharing and QR codes.
-- **Handle split apps.** Parcel detects split APKs and lets you export the full
-  bundle (`.apks`) or just the base APK (`.apk`).
-- **Inspect archives.** Import and inspect local APK, APKS, XAPK, and ZIP files.
-- **Verify exports.** Generate SHA-256 checksums for exported files.
-- **Work locally.** The native Android app runs on-device and requires no
-  network permission.
+- **Package Installer (APK · Split APK · XAPK · APKS · APKM)**: Pick standalone APKs, multiple split `.apk` files, or container archives (`.xapk`, `.apks`, `.apkm`), verify entries and manifests, and install natively on Android via `PackageInstaller.Session`.
+- **One-Tap Save & Share**: Save extracted `.apk` or split `.apks` bundles directly to your chosen folder, or share via Android's `Intent.ACTION_SEND` + `FileProvider` (and Web Share API + QR codes in the web companion).
+- **Split App Bundle Support**: Automatically detects split APKs and offers Full Bundle (`.apks`) or Base APK (`.apk`) options.
+- **Integrity Verification**: Automatic SHA-256 checksums and local archive inspection.
+- **100% Local & Offline**: Native Android app runs completely on-device with zero network permissions.
 
-## Download and install
+---
 
-1. Open the [latest release](https://github.com/pantropic/App-to-Apk/releases/latest).
-2. Download `parcel-v2.0.0.apk` (or `parcel-android.apk` from a latest build).
-   The release also includes a `.sha256` checksum.
-3. Open the APK on your Android device and allow installation from this source
-   if prompted.
+## Download Android APK (GitHub Releases)
 
-## Build and publish a release
+Pre-built Android APKs are published automatically to the repository's **Releases** page whenever a push lands on `main`/`master`, a version tag (`v*`) is pushed, or the release workflow is triggered manually:
 
-The [Build & Release Android APK workflow](.github/workflows/release-apk.yml)
-builds the native app, generates a SHA-256 checksum, and uploads both files to
-GitHub Releases.
+1. Open [Releases](https://github.com/pantropic/App-to-Apk/releases).
+2. Download the latest `parcel-v3.apk` or `parcel-android.apk` (and optional `.sha256` checksum).
+3. On your Android device, open the downloaded `.apk` and allow installing unknown apps if prompted.
 
-To publish a versioned release, push a `v*` tag after the source changes have
-been pushed:
+---
 
+## Publishing Parcel v3 to GitHub Releases
+
+This repository includes a GitHub Actions workflow at [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml) that compiles the native Material 3 Android app in [`android/`](android/) and attaches the signed APK + SHA-256 checksum directly to **GitHub Releases**.
+
+### Option 1: Push v3 tag
 ```bash
-git tag v2.0.0
-git push origin v2.0.0
+git add .
+git commit -m "Release Parcel v3"
+git push origin main
+git tag v3
+git push origin v3
 ```
 
-You can also run **Actions → Build & Release Android APK** and enter a release
-tag such as `v2.0.0`. Pushes to `main` or `master` publish a `latest` release
-asset named `parcel-android.apk`.
+### Option 2: Run manually in GitHub
+1. Go to **Actions → Build & Release Android APK**.
+2. Click **Run workflow**, keep or enter `v3`, and run it.
+3. Once complete, `parcel-v3.apk` and `parcel-v3.apk.sha256` will appear under **Releases**.
 
-By default, the APK is signed with a debug key for sideloading. To sign with
-your own release keystore, add these repository Actions secrets:
+### Optional: Sign Releases with Your Own Android Keystore
+By default, the workflow signs the release APK with a debug key so it can be sideloaded immediately. To sign with your own release keystore, add these **Repository Secrets** in GitHub (**Settings → Secrets and variables → Actions**):
 
-| Secret | Value |
-| --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | Base64-encoded `.jks` or `.keystore` file |
-| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
-| `ANDROID_KEY_ALIAS` | Signing key alias |
-| `ANDROID_KEY_PASSWORD` | Signing key password |
+- `ANDROID_KEYSTORE_BASE64`: Base64-encoded `.jks` or `.keystore` file (`base64 -w 0 release.jks`)
+- `ANDROID_KEYSTORE_PASSWORD`: Keystore password
+- `ANDROID_KEY_ALIAS`: Signing key alias
+- `ANDROID_KEY_PASSWORD`: Signing key password
 
-## Run locally
+---
 
-### Web app
+## Running Locally
 
-Requires Node.js and npm.
-
+### Web App (React + Vite + Tailwind CSS)
 ```bash
 npm install
 npm run dev
 ```
 
-Run the web app checks and production build:
-
+Run unit tests and type checks:
 ```bash
-npx tsx --test src/utils/apkPackager.test.ts
+npx tsx --test src/utils/*.test.ts
 npm run lint
 npm run build
 ```
 
-### Native Android app
-
-Open `android/` in Android Studio, or build from the command line with JDK 17
-and Gradle 8.11.1:
+### Native Android App (Kotlin + Jetpack Compose Material 3)
+Open the [`android/`](android/) folder in **Android Studio** (Ladybug or newer) and run on a device/emulator, or build via Gradle:
 
 ```bash
 cd android
 gradle :app:assembleRelease
 ```
 
-The APK is written to
-`android/app/build/outputs/apk/release/`.
+The built APK is output to `android/app/build/outputs/apk/release/`.
 
-## Project structure
+---
 
-- `src/` — React, TypeScript, and Vite web companion, including APK packaging
-  utilities and tests.
-- `android/` — Kotlin and Jetpack Compose Android app.
-- `.github/workflows/release-apk.yml` — Android build and GitHub Releases
-  workflow.
+## Project Structure
+
+- `src/` — Material 3 web app (React, TypeScript, Tailwind CSS v4, pure PKZIP/APK packager, and `node:test` unit tests)
+- `android/` — Lightweight native Android Jetpack Compose Material 3 v3 project (`PackageManager` + `PackageInstaller` + `OpenDocumentTree` + `DocumentFile` + `FileProvider` + `Intent.ACTION_SEND`)
+- `.github/workflows/release-apk.yml` — Automated Android APK build and GitHub Releases publisher

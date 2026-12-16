@@ -1,6 +1,0 @@
-{
-  "name": "Parcel — Lightweight APK Converter & Sharer",
-  "description": "A lightweight Material 3 Android utility to extract, package, inspect, and share installed apps as standalone APK files.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

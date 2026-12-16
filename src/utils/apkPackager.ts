@@ -154,20 +154,25 @@ export function inspectZipArchive(bytes: Uint8Array): ZipEntryInfo[] {
 
   const totalEntries = view.getUint16(eocdOffset + 10, true);
   const cdOffset = view.getUint32(eocdOffset + 16, true);
+  if (totalEntries > 0 && cdOffset >= bytes.length) {
+    throw new Error('Invalid archive central directory offset.');
+  }
 
   const entries: ZipEntryInfo[] = [];
   let ptr = cdOffset;
 
   for (let i = 0; i < totalEntries; i++) {
-    if (ptr + 46 > bytes.length || view.getUint32(ptr, true) !== 0x02014b50) {
+    if (ptr < 0 || ptr + 46 > bytes.length || view.getUint32(ptr, true) !== 0x02014b50) {
       break;
     }
+    const compressionMethod = view.getUint16(ptr + 10, true);
     const crc32Num = view.getUint32(ptr + 16, true);
     const compressedSize = view.getUint32(ptr + 20, true);
     const uncompressedSize = view.getUint32(ptr + 24, true);
     const nameLen = view.getUint16(ptr + 28, true);
     const extraLen = view.getUint16(ptr + 30, true);
     const commentLen = view.getUint16(ptr + 32, true);
+    const localHeaderOffset = view.getUint32(ptr + 42, true);
 
     if (ptr + 46 + nameLen > bytes.length) {
       break;
@@ -181,12 +186,55 @@ export function inspectZipArchive(bytes: Uint8Array): ZipEntryInfo[] {
       compressedSize,
       uncompressedSize,
       crc32: crc32Num.toString(16).padStart(8, '0').toUpperCase(),
+      compressionMethod,
+      localHeaderOffset,
     });
 
     ptr += 46 + nameLen + extraLen + commentLen;
   }
 
   return entries;
+}
+
+/**
+ * Extracts raw bytes for a given ZipEntryInfo from a PKZIP buffer.
+ * Supports STORE (method 0) and DEFLATE (method 8 via DecompressionStream).
+ */
+export async function extractZipEntryBytes(
+  archiveBytes: Uint8Array,
+  entry: ZipEntryInfo,
+): Promise<Uint8Array | null> {
+  if (entry.localHeaderOffset === undefined) return null;
+  const off = entry.localHeaderOffset;
+  if (off + 30 > archiveBytes.length) return null;
+  const view = new DataView(
+    archiveBytes.buffer,
+    archiveBytes.byteOffset,
+    archiveBytes.byteLength,
+  );
+  if (view.getUint32(off, true) !== 0x04034b50) return null;
+
+  const localNameLen = view.getUint16(off + 26, true);
+  const localExtraLen = view.getUint16(off + 28, true);
+  const dataStart = off + 30 + localNameLen + localExtraLen;
+  const dataEnd = dataStart + entry.compressedSize;
+  if (dataStart > archiveBytes.length || dataEnd > archiveBytes.length) return null;
+
+  const compressedSlice = archiveBytes.subarray(dataStart, dataEnd);
+  if ((entry.compressionMethod ?? 0) === 0) {
+    return compressedSlice;
+  }
+
+  if (entry.compressionMethod === 8 && typeof DecompressionStream !== 'undefined') {
+    const copy = new Uint8Array(compressedSlice.byteLength);
+    copy.set(compressedSlice);
+    const ds = new DecompressionStream('deflate-raw');
+    const stream = new Blob([copy.buffer]).stream().pipeThrough(ds);
+    const buffer = await new Response(stream).arrayBuffer();
+    return new Uint8Array(buffer);
+  }
+
+  return null;
 }
 
 export function sanitizeSegment(raw: string): string {
@@ -493,8 +541,8 @@ android {
         applicationId = "app.parcel.apksharer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 4
+        versionName = "3.0"
     }
 
     buildTypes {
@@ -547,6 +595,7 @@ dependencies {
   const androidManifest = `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
@@ -562,6 +611,10 @@ dependencies {
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".InstallStatusReceiver"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -602,7 +655,7 @@ data class ParcelSettings(
 
 object ParcelPrefs {
     const val GITHUB_REPO_URL = "https://github.com/pantropic/App-to-Apk"
-    const val VERSION_LABEL = "v2.0.0"
+    const val VERSION_LABEL = "v3"
     private const val PREFS_NAME = "parcel_v2_prefs"
 
     fun load(context: Context): ParcelSettings {
@@ -727,16 +780,118 @@ object ApkExtractor {
 }
 `;
 
+  const installStatusReceiverKt = `package app.parcel.apksharer
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.os.Build
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+
+sealed class InstallEvent {
+    data class ConfirmNeeded(val confirmIntent: Intent) : InstallEvent()
+    data class Success(val packageName: String?) : InstallEvent()
+    data class Failure(val message: String) : InstallEvent()
+}
+
+class InstallStatusReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                }
+                if (confirm != null) _events.tryEmit(InstallEvent.ConfirmNeeded(confirm))
+            }
+            PackageInstaller.STATUS_SUCCESS -> _events.tryEmit(InstallEvent.Success(intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME)))
+            else -> _events.tryEmit(InstallEvent.Failure(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Install failed (code \$status)"))
+        }
+    }
+
+    companion object {
+        private val _events = MutableSharedFlow<InstallEvent>(extraBufferCapacity = 8)
+        val events = _events.asSharedFlow()
+    }
+}
+`;
+
+  const apkPackageInstallerKt = `package app.parcel.apksharer
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.net.Uri
+import android.os.Build
+import java.io.BufferedInputStream
+import java.util.zip.ZipInputStream
+
+object ApkPackageInstaller {
+    fun installFromUris(context: Context, uris: List<Uri>, isArchiveBundle: Boolean): Result<Unit> = runCatching {
+        require(uris.isNotEmpty()) { "Select an .apk, Split APK, .xapk, .apks, or .apkm file." }
+        val installer = context.packageManager.packageInstaller
+        val sessionId = installer.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+        val session = installer.openSession(sessionId)
+        try {
+            if (isArchiveBundle) {
+                context.contentResolver.openInputStream(uris.first())?.use { raw ->
+                    ZipInputStream(BufferedInputStream(raw)).use { zip ->
+                        var entry = zip.nextEntry
+                        var idx = 0
+                        while (entry != null) {
+                            if (!entry.isDirectory && entry.name.endsWith(".apk", ignoreCase = true)) {
+                                session.openWrite("bundle_\${idx++}.apk", 0, -1L).use { out ->
+                                    zip.copyTo(out)
+                                    session.fsync(out)
+                                }
+                            }
+                            zip.closeEntry()
+                            entry = zip.nextEntry
+                        }
+                    }
+                }
+            } else {
+                uris.forEachIndexed { idx, uri ->
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        session.openWrite("split_\$idx.apk", 0, -1L).use { out ->
+                            input.copyTo(out)
+                            session.fsync(out)
+                        }
+                    }
+                }
+            }
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_UPDATE_CURRENT
+            val pi = PendingIntent.getBroadcast(context, sessionId, Intent(context, InstallStatusReceiver::class.java), flags)
+            session.commit(pi.intentSender)
+        } catch (t: Throwable) {
+            runCatching { session.abandon() }
+            throw t
+        } finally {
+            runCatching { session.close() }
+        }
+    }
+}
+`;
+
   const mainActivityKt = `package app.parcel.apksharer
 
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -744,7 +899,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
@@ -757,9 +913,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+enum class HomeTab(val label: String) { APPS("Apps"), INSTALLER("Installer"), SETTINGS("Settings") }
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
             val context = LocalContext.current
             var settings by remember { mutableStateOf(ParcelPrefs.load(context)) }
@@ -767,6 +926,14 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
+            }
+            LaunchedEffect(darkTheme) {
+                val style = if (darkTheme) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             val colorScheme = if (settings.matchSystemColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -794,8 +961,8 @@ fun ParcelHomeScreen(settings: ParcelSettings, onUpdateSettings: (ParcelSettings
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    var activeTab by remember { mutableStateOf(HomeTab.APPS) }
     var query by remember { mutableStateOf("") }
-    var showSettings by remember { mutableStateOf(false) }
     var pendingSaveApp by remember { mutableStateOf<InstalledAppItem?>(null) }
     var apps by remember { mutableStateOf<List<InstalledAppItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -803,6 +970,19 @@ fun ParcelHomeScreen(settings: ParcelSettings, onUpdateSettings: (ParcelSettings
     LaunchedEffect(Unit) {
         apps = withContext(Dispatchers.IO) { ApkExtractor.loadInstalledApps(context) }
         isLoading = false
+    }
+
+    LaunchedEffect(Unit) {
+        InstallStatusReceiver.events.collect { event ->
+            when (event) {
+                is InstallEvent.ConfirmNeeded -> {
+                    event.confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(event.confirmIntent) }
+                }
+                is InstallEvent.Success -> snackbarHostState.showSnackbar("Installed successfully")
+                is InstallEvent.Failure -> snackbarHostState.showSnackbar(event.message)
+            }
+        }
     }
 
     fun runSave(app: InstalledAppItem, treeUri: Uri) {
@@ -836,23 +1016,135 @@ fun ParcelHomeScreen(settings: ParcelSettings, onUpdateSettings: (ParcelSettings
         pendingSaveApp = null
     }
 
-    BackHandler(enabled = showSettings) { showSettings = false }
-
-    if (showSettings) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("Settings") },
-                    navigationIcon = {
-                        IconButton(onClick = { showSettings = false }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+    val singlePackagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    var displayName = uri.lastPathSegment ?: ""
+                    runCatching {
+                        context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                            val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (idx >= 0 && c.moveToFirst()) {
+                                c.getString(idx)?.takeIf { it.isNotBlank() }?.let { displayName = it }
+                            }
                         }
                     }
+                    val isArchive = displayName.lowercase().let { it.endsWith(".xapk") || it.endsWith(".apks") || it.endsWith(".apkm") }
+                    ApkPackageInstaller.installFromUris(context, listOf(uri), isArchive)
+                }
+                res.onFailure { snackbarHostState.showSnackbar("Install error: \${it.localizedMessage ?: "failed"}") }
+            }
+        }
+    }
+
+    val splitPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    ApkPackageInstaller.installFromUris(context, uris, false)
+                }
+                res.onFailure { snackbarHostState.showSnackbar("Split install error: \${it.localizedMessage ?: "failed"}") }
+            }
+        }
+    }
+
+    BackHandler(enabled = activeTab != HomeTab.APPS) { activeTab = HomeTab.APPS }
+
+    val filtered = remember(query, apps) {
+        apps.filter { it.name.contains(query, true) || it.packageName.contains(query, true) }
+    }
+
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("Parcel") }) },
+        bottomBar = {
+            NavigationBar {
+                HomeTab.entries.forEach { tab ->
+                    NavigationBarItem(
+                        selected = activeTab == tab,
+                        onClick = { activeTab = tab },
+                        icon = {
+                            val icon = when (tab) {
+                                HomeTab.APPS -> Icons.Default.Menu
+                                HomeTab.INSTALLER -> Icons.Default.Add
+                                HomeTab.SETTINGS -> Icons.Default.Settings
+                            }
+                            Icon(icon, contentDescription = tab.label)
+                        },
+                        label = { Text(tab.label) }
+                    )
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { innerPadding ->
+        when (activeTab) {
+            HomeTab.APPS -> Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search installed apps") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(16.dp)
                 )
-            },
-            snackbarHost = { SnackbarHost(snackbarHostState) }
-        ) { pad ->
-            Column(modifier = Modifier.padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (isLoading) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        CircularProgressIndicator()
+                    }
+                } else {
+                    LazyColumn {
+                        items(filtered, key = { it.packageName }) { app ->
+                            ListItem(
+                                headlineContent = { Text(app.name) },
+                                supportingContent = { Text("\${app.packageName} · v\${app.versionName}") },
+                                trailingContent = {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        FilledTonalButton(onClick = {
+                                            val uri = ParcelPrefs.parseTreeUri(settings.saveTreeUri)
+                                            if (uri != null) {
+                                                runSave(app, uri)
+                                            } else {
+                                                pendingSaveApp = app
+                                                folderPicker.launch(null)
+                                            }
+                                        }) {
+                                            Text("Save")
+                                        }
+                                        IconButton(onClick = {
+                                            scope.launch {
+                                                val fileRes = withContext(Dispatchers.IO) {
+                                                    ApkExtractor.extractApkFile(context, app)
+                                                }
+                                                fileRes.onSuccess { file ->
+                                                    ApkExtractor.shareFile(context, app, file)
+                                                }
+                                            }
+                                        }) {
+                                            Icon(Icons.Default.Share, contentDescription = "Share")
+                                        }
+                                    }
+                                }
+                            )
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+
+            HomeTab.INSTALLER -> Column(modifier = Modifier.padding(innerPadding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Install APK, Split APK, XAPK, APKS, or APKM", style = MaterialTheme.typography.titleMedium)
+                Button(onClick = { singlePackagePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Pick APK / XAPK / APKS / APKM")
+                }
+                FilledTonalButton(onClick = { splitPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Pick Multiple Split APKs")
+                }
+            }
+
+            HomeTab.SETTINGS -> Column(modifier = Modifier.padding(innerPadding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 FilledTonalButton(onClick = { folderPicker.launch(ParcelPrefs.parseTreeUri(settings.saveTreeUri)) }) {
                     Text("Change save folder")
                 }
@@ -873,6 +1165,7 @@ fun ParcelHomeScreen(settings: ParcelSettings, onUpdateSettings: (ParcelSettings
                     Text("Match system colors")
                     Switch(checked = settings.matchSystemColors, onCheckedChange = { onUpdateSettings(settings.copy(matchSystemColors = it)) })
                 }
+                Text("Parcel \${ParcelPrefs.VERSION_LABEL} · by AK", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = {
                     runCatching {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ParcelPrefs.GITHUB_REPO_URL)).apply {
@@ -884,82 +1177,11 @@ fun ParcelHomeScreen(settings: ParcelSettings, onUpdateSettings: (ParcelSettings
                 }
             }
         }
-        return
-    }
-
-    val filtered = remember(query, apps) {
-        apps.filter { it.name.contains(query, true) || it.packageName.contains(query, true) }
-    }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Parcel") },
-                actions = {
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
-                    }
-                }
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { innerPadding ->
-        Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Search installed apps") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(16.dp)
-            )
-            if (isLoading) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    CircularProgressIndicator()
-                }
-            } else {
-                LazyColumn {
-                    items(filtered, key = { it.packageName }) { app ->
-                        ListItem(
-                            headlineContent = { Text(app.name) },
-                            supportingContent = { Text("\${app.packageName} · v\${app.versionName}") },
-                            trailingContent = {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    FilledTonalButton(onClick = {
-                                        val uri = ParcelPrefs.parseTreeUri(settings.saveTreeUri)
-                                        if (uri != null) {
-                                            runSave(app, uri)
-                                        } else {
-                                            pendingSaveApp = app
-                                            folderPicker.launch(null)
-                                        }
-                                    }) {
-                                        Text("Save")
-                                    }
-                                    IconButton(onClick = {
-                                        scope.launch {
-                                            val fileRes = withContext(Dispatchers.IO) {
-                                                ApkExtractor.extractApkFile(context, app)
-                                            }
-                                            fileRes.onSuccess { file ->
-                                                ApkExtractor.shareFile(context, app, file)
-                                            }
-                                        }
-                                    }) {
-                                        Icon(Icons.Default.Share, contentDescription = "Share")
-                                    }
-                                }
-                            }
-                        )
-                        HorizontalDivider()
-                    }
-                }
-            }
-        }
     }
 }
 `;
 
-  const readme = `# Parcel v2.0.0 — Lightweight Material 3 Android APK Converter & Sharer
+  const readme = `# Parcel v3 — Lightweight Material 3 Android APK Converter, Installer & Sharer
 
 Minimal Jetpack Compose + Material 3 Dynamic Color Android project.
 
@@ -968,6 +1190,7 @@ https://github.com/pantropic/App-to-Apk
 
 ## Highlights
 - Uses Android PackageManager to list installed apps and locate base + split APKs.
+- Dedicated Installer tab using Android PackageInstaller sessions for .apk, Split APK sets, .xapk, .apks, and .apkm bundles.
 - Saves APKs directly to a single permanent SAF folder chosen once on first save (changeable in Settings).
 - Shares cleanly via FileProvider + Intent.ACTION_SEND.
 - Settings for Light/Dark/System theme mode, Latest Material Design toggle, Match System Colors, and GitHub repository link.
@@ -1002,6 +1225,14 @@ Open in Android Studio (Ladybug or newer) and run \`./gradlew assembleRelease\`.
     {
       name: 'parcel-android/app/src/main/java/app/parcel/apksharer/ApkExtractor.kt',
       data: textEncoder.encode(apkExtractorKt),
+    },
+    {
+      name: 'parcel-android/app/src/main/java/app/parcel/apksharer/InstallStatusReceiver.kt',
+      data: textEncoder.encode(installStatusReceiverKt),
+    },
+    {
+      name: 'parcel-android/app/src/main/java/app/parcel/apksharer/ApkPackageInstaller.kt',
+      data: textEncoder.encode(apkPackageInstallerKt),
     },
     {
       name: 'parcel-android/app/src/main/java/app/parcel/apksharer/MainActivity.kt',
