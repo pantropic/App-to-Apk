@@ -1,6 +1,6 @@
 # Parcel
 
-Offline Android app for inspecting, extracting, saving, sharing, and installing Android app packages.
+Parcel is an offline APK extractor and installer for Android: inspect, extract, save, share and install app packages, including split APKs, XAPK, APKS and APKM.
 
 **Formats:** APK, split APK, XAPK, APKS, and APKM.
 
