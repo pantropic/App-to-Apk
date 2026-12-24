@@ -26,3 +26,5 @@ jobs:
           gradle-version: "8.11.1"
       - run: gradle :app:assembleRelease :app:lintRelease --no-daemon
         working-directory: android
+      - if: always()
+        run: cat android/app/build/intermediates/lint_intermediate_text_report/release/*/lint-results-release.txt || true
