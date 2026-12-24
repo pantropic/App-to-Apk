@@ -182,7 +182,7 @@ object ApkPackageInstaller {
             }
         }
         if (hasObb) {
-            warnings += "Archive includes OBB expansion files; Android PackageInstaller installs the APK splits automatically."
+            warnings += "This archive has OBB data files. Parcel installs only the APKs, so the app may need its OBB files copied separately."
         }
 
         val sortedEntries = apkEntries.sortedByDescending { it.isBase }

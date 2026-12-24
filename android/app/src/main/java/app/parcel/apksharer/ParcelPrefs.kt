@@ -18,7 +18,7 @@ data class ParcelSettings(
 
 object ParcelPrefs {
     const val GITHUB_REPO_URL = "https://github.com/pantropic/App-to-Apk"
-    const val VERSION_LABEL = "v3"
+    const val VERSION_LABEL = "v3.0.1"
 
     private const val PREFS_NAME = "parcel_v2_prefs"
     private const val KEY_SAVE_TREE_URI = "save_tree_uri"

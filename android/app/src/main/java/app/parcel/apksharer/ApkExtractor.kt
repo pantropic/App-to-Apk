@@ -198,11 +198,13 @@ object ApkExtractor {
         val destDoc = dir.createFile(mimeType, sourceFile.name)
             ?: error("Could not create ${sourceFile.name} in selected folder.")
 
-        context.contentResolver.openOutputStream(destDoc.uri, "w")?.use { output ->
-            BufferedInputStream(FileInputStream(sourceFile)).use { input ->
-                input.copyTo(output, bufferSize = 32 * 1024)
-            }
-        } ?: error("Failed to open output stream for ${sourceFile.name}.")
+        runCatching {
+            context.contentResolver.openOutputStream(destDoc.uri, "w")?.use { output ->
+                BufferedInputStream(FileInputStream(sourceFile)).use { input ->
+                    input.copyTo(output, bufferSize = 32 * 1024)
+                }
+            } ?: error("Failed to open output stream for ${sourceFile.name}.")
+        }.onFailure { runCatching { destDoc.delete() } }.getOrThrow()
 
         val folderName = getReadableDirectoryName(context, treeUri)
         runCatching { sourceFile.delete() }
